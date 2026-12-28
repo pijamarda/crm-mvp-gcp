@@ -116,7 +116,7 @@ FIELD_ENCRYPTION_MULTI_FERNET = validate_runtime_security_config(
     allowed_workspace_domain=ALLOWED_WORKSPACE_DOMAIN,
 )
 
-ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", ["localhost", "127.0.0.1"] if DEBUG else [".run.app"])
+ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", ["localhost", "127.0.0.1"] if DEBUG else [".run.app", "127.0.0.1", "localhost"])
 CSRF_TRUSTED_ORIGINS = _env_list(
     "CSRF_TRUSTED_ORIGINS",
     ["http://localhost:8000", "http://127.0.0.1:8000"] if DEBUG else ["https://*.run.app"],

@@ -6,12 +6,15 @@ substitutions:
   _IMAGE_TAG: latest
   _DB_TIER: db-f1-micro
 
+timeout: 1200s
+
 options:
   logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
 
 steps:
   - id: tofu-destroy-runtime
-    name: ghcr.io/opentofu/opentofu:1.8
+    name: ghcr.io/opentofu/opentofu:1.9
     dir: infra/runtime
     entrypoint: sh
     args:

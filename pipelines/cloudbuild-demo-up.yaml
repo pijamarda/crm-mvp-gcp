@@ -6,12 +6,15 @@ substitutions:
   _IMAGE_TAG: latest
   _DB_TIER: db-f1-micro
 
+timeout: 1200s
+
 options:
   logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
 
 steps:
   - id: tofu-apply-runtime
-    name: ghcr.io/opentofu/opentofu:1.8
+    name: ghcr.io/opentofu/opentofu:1.9
     dir: infra/runtime
     entrypoint: sh
     args:
@@ -44,8 +47,8 @@ steps:
     args:
       - -ec
       - |
-        MIGRATE_JOB="$(cat /workspace/.migrate_job)"
-        gcloud run jobs execute "${MIGRATE_JOB}" --region="${_REGION}" --project="${PROJECT_ID}" --wait
+        MIGRATE_JOB="$$(cat /workspace/.migrate_job)"
+        gcloud run jobs execute "$${MIGRATE_JOB}" --region="${_REGION}" --project="${PROJECT_ID}" --wait
 
   - id: run-seed-job
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
@@ -53,8 +56,8 @@ steps:
     args:
       - -ec
       - |
-        SEED_JOB="$(cat /workspace/.seed_job)"
-        gcloud run jobs execute "${SEED_JOB}" --region="${_REGION}" --project="${PROJECT_ID}" --wait
+        SEED_JOB="$$(cat /workspace/.seed_job)"
+        gcloud run jobs execute "$${SEED_JOB}" --region="${_REGION}" --project="${PROJECT_ID}" --wait
         echo "=============================================================="
         echo "Demo CRM is LIVE (protected by Google Workspace Direct IAP):"
         cat /workspace/.cloud_run_url

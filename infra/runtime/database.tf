@@ -47,5 +47,5 @@ resource "google_sql_database" "crm" {
 resource "google_sql_user" "crm" {
   name     = "school_crm"
   instance = google_sql_database_instance.postgres.name
-  password = data.google_secret_manager_secret_version.db_password.secret_data
+  password = data.google_secret_manager_secret_version_access.db_password.secret_data
 }

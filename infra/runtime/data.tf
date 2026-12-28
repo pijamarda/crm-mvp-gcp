@@ -6,7 +6,7 @@ data "terraform_remote_state" "base" {
   }
 }
 
-data "google_secret_manager_secret_version" "db_password" {
+data "google_secret_manager_secret_version_access" "db_password" {
   project = var.project_id
   secret  = data.terraform_remote_state.base.outputs.secret_ids.db_password
   version = "latest"

@@ -1,0 +1,16 @@
+.git/
+.gitignore
+.tailwind-bin/
+app/.venv/
+app/.env
+app/.env.*
+app/db.sqlite3
+app/staticfiles/
+**/__pycache__/
+**/.pytest_cache/
+infra/**/.terraform/
+infra/**/.terraform.lock.hcl
+infra/**/backend.tf
+infra/**/terraform.tfvars
+*.tfstate
+*.tfstate.*

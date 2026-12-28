@@ -4,6 +4,7 @@ substitutions:
 
 options:
   logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
 
 steps:
   - id: pause-cloud-sql
@@ -12,16 +13,16 @@ steps:
     args:
       - -ec
       - |
-        INSTANCE_NAME=$(gcloud sql instances list \
+        INSTANCE_NAME=$$(gcloud sql instances list \
           --project="${PROJECT_ID}" \
           --filter="name:${_SERVICE_NAME}-pg-*" \
           --format="value(name)" | head -n 1)
-        if [ -z "${INSTANCE_NAME}" ]; then
+        if [ -z "$${INSTANCE_NAME}" ]; then
           echo "No active Cloud SQL instance matching ${_SERVICE_NAME}-pg-* found."
           exit 0
         fi
-        echo "Pausing Cloud SQL instance: ${INSTANCE_NAME} (activation-policy=NEVER)..."
-        gcloud sql instances patch "${INSTANCE_NAME}" \
+        echo "Pausing Cloud SQL instance: $${INSTANCE_NAME} (activation-policy=NEVER)..."
+        gcloud sql instances patch "$${INSTANCE_NAME}" \
           --project="${PROJECT_ID}" \
           --activation-policy=NEVER \
           --quiet

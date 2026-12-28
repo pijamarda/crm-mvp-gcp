@@ -2,7 +2,7 @@ locals {
   shared_plain_env = {
     DEBUG                    = "False"
     AUTH_MODE                = "iap"
-    ALLOWED_HOSTS            = ".run.app"
+    ALLOWED_HOSTS            = ".run.app,127.0.0.1,localhost"
     CSRF_TRUSTED_ORIGINS     = "https://*.run.app"
     ALLOWED_WORKSPACE_DOMAIN = local.allowed_workspace_domain
     INITIAL_ADMIN_EMAILS     = join(",", local.initial_admin_emails)
