@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Students — School CRM{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Students</h1>
+    <p class="text-sm text-slate-500">Enrolled students, grades, medical/allergy notes, and active extra-activities.</p>
+  </div>
+  {% if can_edit_crm %}
+  <a href="{% url 'crm:student_create' %}" class="btn-primary">+ Add Student</a>
+  {% endif %}
+</div>
+
+<div class="card overflow-hidden">
+  <div class="p-4 border-b border-slate-200">
+    <input
+      type="search"
+      name="q"
+      value="{{ query }}"
+      placeholder="Live search students by name, grade, or guardian..."
+      class="input-field max-w-md"
+      hx-get="{% url 'crm:student_list' %}"
+      hx-trigger="keyup changed delay:250ms, search"
+      hx-target="#student-table-container"
+    />
+  </div>
+  <div id="student-table-container">
+    {% include "crm/_student_table.html" %}
+  </div>
+</div>
+{% endblock %}

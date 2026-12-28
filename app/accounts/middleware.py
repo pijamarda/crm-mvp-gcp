@@ -1,0 +1,132 @@
+"""Google Cloud Run Direct IAP JWT verification & local dev auth middleware."""
+
+from __future__ import annotations
+
+import logging
+
+from django.conf import settings
+from django.http import HttpRequest, HttpResponse
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
+
+from accounts.roles import (
+    DEMO_PERSONA_BY_EMAIL,
+    ROLE_ADMIN,
+    ROLE_VIEWER,
+    get_or_provision_workspace_user,
+    get_user_role,
+    set_user_role,
+)
+
+logger = logging.getLogger(__name__)
+
+EXEMPT_PATHS = ("/healthz", "/healthz/")
+
+
+def verify_iap_jwt_assertion(assertion: str) -> dict:
+    """Cryptographically verify the signed X-Goog-IAP-JWT-Assertion JWT."""
+    claims = id_token.verify_token(
+        assertion,
+        google_requests.Request(),
+        audience=settings.IAP_EXPECTED_AUDIENCE,
+        certs_url=settings.IAP_CERTS_URL,
+    )
+    if claims.get("iss") != settings.IAP_ISSUER:
+        raise ValueError("Unexpected IAP JWT issuer.")
+    email = (claims.get("email") or "").strip().lower()
+    if not email or "@" not in email:
+        raise ValueError("IAP JWT missing valid email claim.")
+    return claims
+
+
+def is_allowed_workspace_email(email: str) -> bool:
+    allowed_domain = getattr(settings, "ALLOWED_WORKSPACE_DOMAIN", "").strip().lower()
+    if not allowed_domain:
+        return False
+    parts = email.strip().lower().rsplit("@", 1)
+    return len(parts) == 2 and parts[1] == allowed_domain
+
+
+class WorkspaceIAPAuthMiddleware:
+    """Authenticates every non-health request via Cloud Run Direct IAP or local-only dev switcher."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        path = request.path
+        if path in EXEMPT_PATHS or path.startswith("/static/"):
+            return self.get_response(request)
+
+        auth_mode = getattr(settings, "AUTH_MODE", "iap").lower()
+
+        if auth_mode == "dev":
+            if not settings.DEBUG:
+                logger.error("Blocked AUTH_MODE=dev while DEBUG=False.")
+                return HttpResponse("Server authentication misconfiguration.", status=500)
+            user = self._authenticate_dev_persona(request)
+        else:
+            result = self._authenticate_iap(request)
+            if isinstance(result, HttpResponse):
+                return result
+            user = result
+
+        request.user = user
+        request._cached_user = user
+
+        # Enforce strict Admin-only access to Django Admin
+        if path.startswith("/admin/") and get_user_role(user) != ROLE_ADMIN:
+            from audit.models import AuditAction
+            from audit.services import record_audit_event
+
+            record_audit_event(
+                AuditAction.UNAUTHORIZED_ACCESS_ATTEMPT,
+                request=request,
+                target_type="django_admin",
+                target_id=path,
+                metadata={"method": request.method},
+            )
+            return HttpResponse("Forbidden: Django Admin requires the Admin role.", status=403)
+
+        return self.get_response(request)
+
+    def _authenticate_iap(self, request: HttpRequest):
+        assertion = request.META.get("HTTP_X_GOOG_IAP_JWT_ASSERTION", "").strip()
+        if not assertion:
+            # Never trust unsigned headers like X-Goog-Authenticated-User-Email
+            return HttpResponse("Unauthorized: missing X-Goog-IAP-JWT-Assertion header.", status=401)
+
+        try:
+            claims = verify_iap_jwt_assertion(assertion)
+        except Exception as exc:
+            logger.warning("Rejected invalid IAP JWT assertion: %s", exc)
+            return HttpResponse("Forbidden: invalid or expired IAP assertion.", status=403)
+
+        email = claims["email"].strip().lower()
+        if not is_allowed_workspace_email(email):
+            logger.warning("Rejected IAP user outside Workspace domain: %s", email)
+            return HttpResponse("Forbidden: email domain is not allowed.", status=403)
+
+        user = get_or_provision_workspace_user(
+            email,
+            default_role=ROLE_VIEWER,
+            initial_admin_emails=getattr(settings, "INITIAL_ADMIN_EMAILS", set()),
+        )
+        if not user.is_active:
+            return HttpResponse("Forbidden: account is disabled.", status=403)
+        return user
+
+    def _authenticate_dev_persona(self, request: HttpRequest):
+        default_email = "admin@colegio-demo.es"
+        selected_email = request.session.get("dev_persona_email", default_email)
+        persona = DEMO_PERSONA_BY_EMAIL.get(selected_email) or DEMO_PERSONA_BY_EMAIL[default_email]
+
+        user = get_or_provision_workspace_user(
+            persona["email"],
+            default_role=persona["role"],
+            first_name=persona["first_name"],
+            last_name=persona["last_name"],
+        )
+        if get_user_role(user) != persona["role"]:
+            set_user_role(user, persona["role"])
+        return user

@@ -1,0 +1,50 @@
+<div class="overflow-x-auto">
+  <table class="min-w-full divide-y divide-slate-200 text-sm">
+    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <tr>
+        <th class="px-5 py-3 text-left">Guardian</th>
+        <th class="px-5 py-3 text-left">Students</th>
+        <th class="px-5 py-3 text-left">Contact</th>
+        <th class="px-5 py-3 text-left">SEPA IBAN (Masked)</th>
+        <th class="px-5 py-3 text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100 bg-white">
+      {% for family in families %}
+      <tr class="hover:bg-slate-50/80">
+        <td class="px-5 py-3.5">
+          <a href="{% url 'crm:family_detail' family.pk %}" class="font-semibold text-slate-900 hover:text-brand-600">{{ family.full_name }}</a>
+          <div class="text-xs text-slate-500 font-mono">{{ family.tax_id_dni|default:"—" }}</div>
+        </td>
+        <td class="px-5 py-3.5">
+          <div class="flex flex-wrap gap-1">
+            {% for st in family.students.all %}
+            <span class="badge bg-slate-100 text-slate-700">{{ st.full_name }} ({{ st.grade }})</span>
+            {% empty %}
+            <span class="text-xs text-slate-400">No students</span>
+            {% endfor %}
+          </div>
+        </td>
+        <td class="px-5 py-3.5 text-xs text-slate-600">
+          <div>{{ family.email }}</div>
+          <div>{{ family.phone|default:"—" }}</div>
+        </td>
+        <td class="px-5 py-3.5">
+          {% if family.sepa_mandate %}
+          <span class="font-mono text-xs text-slate-700 bg-slate-100 px-2 py-1 rounded">{{ family.sepa_mandate.masked_iban }}</span>
+          {% else %}
+          <span class="text-xs text-amber-700">No mandate</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3.5 text-right">
+          <a href="{% url 'crm:family_detail' family.pk %}" class="text-xs font-medium text-brand-600 hover:underline">Open →</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="5" class="px-5 py-8 text-center text-slate-500">No matching families found.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

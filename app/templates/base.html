@@ -1,0 +1,97 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-50">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}School Extra-Activities CRM{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}" />
+  <script src="{% static 'js/htmx.min.js' %}" defer></script>
+</head>
+<body class="min-h-full flex flex-col" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  {% if dev_auth_enabled %}
+  <div class="bg-amber-950 text-amber-50 border-b border-amber-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center rounded bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-300 ring-1 ring-inset ring-amber-500/40">LOCAL DEV MODE</span>
+        <span>Mock Google Workspace IAP Switcher (strictly disabled in production)</span>
+      </div>
+      <form method="post" action="{% url 'accounts:dev_switch_persona' %}" class="flex items-center gap-2">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+        <label for="dev-persona-select" class="sr-only">Switch demo role</label>
+        <select id="dev-persona-select" name="email" class="rounded-md bg-amber-900 border border-amber-700 text-amber-50 px-2.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400">
+          {% for p in demo_personas %}
+          <option value="{{ p.email }}" {% if request.user.email == p.email %}selected{% endif %}>
+            {{ p.first_name }} {{ p.last_name }} — {{ p.label }}
+          </option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-amber-400 transition">Switch</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-6">
+        <a href="{% url 'crm:dashboard' %}" class="flex items-center gap-2.5">
+          <div class="h-9 w-9 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">SC</div>
+          <div class="leading-tight">
+            <div class="text-sm font-bold text-slate-900">Colegio Demo CRM</div>
+            <div class="text-[11px] text-slate-500">Extra-Activities &amp; SEPA</div>
+          </div>
+        </a>
+        <nav class="hidden md:flex items-center gap-1 text-sm font-medium">
+          <a href="{% url 'crm:dashboard' %}" class="px-3 py-2 rounded-lg {% if active_nav == 'dashboard' %}bg-brand-50 text-brand-700{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">Dashboard</a>
+          <a href="{% url 'crm:family_list' %}" class="px-3 py-2 rounded-lg {% if active_nav == 'families' %}bg-brand-50 text-brand-700{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">Families</a>
+          <a href="{% url 'crm:student_list' %}" class="px-3 py-2 rounded-lg {% if active_nav == 'students' %}bg-brand-50 text-brand-700{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">Students</a>
+          <a href="{% url 'crm:activity_list' %}" class="px-3 py-2 rounded-lg {% if active_nav == 'activities' %}bg-brand-50 text-brand-700{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">Activities</a>
+          <a href="{% url 'billing:invoice_list' %}" class="px-3 py-2 rounded-lg {% if active_nav == 'billing' %}bg-brand-50 text-brand-700{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">Billing &amp; SEPA</a>
+          {% if can_import_csv %}
+          <a href="{% url 'crm:csv_import' %}" class="px-3 py-2 rounded-lg {% if active_nav == 'import' %}bg-brand-50 text-brand-700{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">CSV Import</a>
+          {% endif %}
+          {% if can_view_audit %}
+          <a href="{% url 'audit:list' %}" class="px-3 py-2 rounded-lg {% if active_nav == 'audit' %}bg-brand-50 text-brand-700{% else %}text-slate-600 hover:bg-slate-100 hover:text-slate-900{% endif %}">Audit Log</a>
+          {% endif %}
+          {% if is_admin_role %}
+          <a href="/admin/" class="px-3 py-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900">Admin</a>
+          {% endif %}
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="text-right hidden sm:block">
+          <div class="text-xs font-semibold text-slate-800">{{ request.user.get_full_name|default:request.user.email }}</div>
+          <div class="text-[11px] text-slate-500">{{ request.user.email }}</div>
+        </div>
+        <span class="badge {% if user_role == 'Admin' %}bg-purple-100 text-purple-800{% elif user_role == 'Treasurer' %}bg-emerald-100 text-emerald-800{% elif user_role == 'Coordinator' %}bg-sky-100 text-sky-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+          {{ user_role|default:"Guest" }}
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    {% if messages %}
+    <div class="mb-5 space-y-2">
+      {% for message in messages %}
+      <div class="rounded-lg border px-4 py-3 text-sm {% if 'error' in message.tags %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-emerald-200 bg-emerald-50 text-emerald-800{% endif %}">
+        {{ message }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <span>School Extra-Activities CRM MVP · Synthetic Demo Dataset Only</span>
+      <span>Protected by Google Workspace Direct IAP · Encrypted SEPA IBANs · Immutable Audit Trail</span>
+    </div>
+  </footer>
+</body>
+</html>

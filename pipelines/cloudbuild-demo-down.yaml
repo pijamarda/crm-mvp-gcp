@@ -1,0 +1,37 @@
+# Demo-Down Pipeline: destroys infra/runtime ONLY (Cloud SQL + Cloud Run) so idle cost drops to ~0.20 EUR/month.
+# infra/base (VPC, Artifact Registry images, Secret Manager keys, Cloud Build triggers) remains intact.
+substitutions:
+  _REGION: europe-southwest1
+  _TF_STATE_BUCKET: REPLACE_WITH_YOUR_TFSTATE_BUCKET
+  _IMAGE_TAG: latest
+  _DB_TIER: db-f1-micro
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  - id: tofu-destroy-runtime
+    name: ghcr.io/opentofu/opentofu:1.8
+    dir: infra/runtime
+    entrypoint: sh
+    args:
+      - -ec
+      - |
+        cat > backend.tf <<EOF
+        terraform {
+          backend "gcs" {
+            bucket = "${_TF_STATE_BUCKET}"
+            prefix = "school-crm/runtime"
+          }
+        }
+        EOF
+        tofu init -input=false
+        tofu destroy -input=false -auto-approve \
+          -var="project_id=${PROJECT_ID}" \
+          -var="region=${_REGION}" \
+          -var="state_bucket_name=${_TF_STATE_BUCKET}" \
+          -var="image_tag=${_IMAGE_TAG}" \
+          -var="db_tier=${_DB_TIER}" \
+          -var="db_activation_policy=ALWAYS" \
+          -var="db_deletion_protection=false"
+        echo "infra/runtime destroyed cleanly. infra/base foundation & secrets preserved (~0.20 EUR/mo idle)."

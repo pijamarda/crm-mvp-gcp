@@ -1,0 +1,31 @@
+schema: spec-driven
+
+context: |
+  Project: School Extra-Activities CRM MVP migrating from Google Sheets.
+  Repository layout:
+  - infra/base/: Always-on low-cost (~€0.20/mo) OpenTofu (>= 1.6) stack (APIs, VPC/PSA, Artifact Registry, Secret Manager, Service Accounts, Cloud Build triggers)
+  - infra/runtime/: Ephemeral on-demand OpenTofu (>= 1.6) stack (Cloud SQL PostgreSQL Private IP, Cloud Run v2 Direct IAP service, Cloud Run Jobs)
+  - pipelines/: Google Cloud Build YAML definitions (build-app, demo-up, demo-down, sql-pause, sql-resume) connected to GitHub repo
+  - app/: Single-container Django + HTMX + Tailwind CSS web application
+  - openspec/: OpenSpec spec-driven planning and change artifacts
+
+  Hard constraints:
+  - 100% serverless compute on Google Cloud Run v2 (scale-to-zero, zero GCE VMs, zero Serverless VPC Access Connector VMs).
+  - FinOps demo lifecycle: keep idle cost strictly under €5/month by isolating Cloud SQL (the only >€5/mo component) in `infra/runtime/` for 1-click destroy/recreate (`demo-down` / `demo-up`) and optional pause/resume (`sql-pause` / `sql-resume`) via Google Cloud Build.
+  - Database: Cloud SQL for PostgreSQL on Private IP only (with random name suffix to prevent GCP's 7-day name lock on recreate), accessed from Cloud Run via Direct VPC Egress (`PRIVATE_RANGES_ONLY`).
+  - Database migrations and demo seeding execute via serverless Cloud Run Jobs (no bastion host or SSH).
+  - Secrets managed in GCP Secret Manager (owned by `infra/base/` so encryption keys persist across demo teardown/recreate); never commit secrets or real personal/bank data.
+  - Authentication: Cloud Run Direct IAP (`iap_enabled = true`) enforcing Google Workspace domain/groups at Google's edge, plus cryptographic verification of `X-Goog-IAP-JWT-Assertion` in Django and internal Django RBAC. Local development uses a strictly local-only (`DEBUG=True`, `AUTH_MODE=dev`) mock Workspace user switcher.
+  - Domain & payments: European SEPA / IBAN (EUR). IBANs must be encrypted at rest at the application layer (authenticated encryption), displayed masked by default, and unmasked only for authorized roles with immutable audit logging.
+  - Demo data: Fake/synthetic realistic data only (Spanish/EU school extra-activities).
+
+rules:
+  proposal:
+    - Clearly state what is in scope for the MVP and what is explicitly out of scope.
+  specs:
+    - Use RFC 2119 requirement keywords (SHALL/MUST/SHOULD) and concrete Given/When/Then scenarios.
+    - Cover security controls (IAP JWT verification, RBAC, IBAN encryption/masking/audit logging, private networking) as testable scenarios.
+  tasks:
+    - Group tasks cleanly across repository setup, infra/ (OpenTofu), app/ (Django + HTMX + Tailwind), security verification, and local/cloud runbooks.
+    - Keep each task concrete and independently verifiable.
+

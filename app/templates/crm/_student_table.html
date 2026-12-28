@@ -1,0 +1,44 @@
+<div class="overflow-x-auto">
+  <table class="min-w-full divide-y divide-slate-200 text-sm">
+    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <tr>
+        <th class="px-5 py-3 text-left">Student</th>
+        <th class="px-5 py-3 text-left">Grade</th>
+        <th class="px-5 py-3 text-left">Family / Guardian</th>
+        <th class="px-5 py-3 text-left">Medical / Allergies</th>
+        <th class="px-5 py-3 text-left">Activities</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100 bg-white">
+      {% for st in students %}
+      <tr class="hover:bg-slate-50/80">
+        <td class="px-5 py-3.5 font-semibold text-slate-900">{{ st.full_name }}</td>
+        <td class="px-5 py-3.5 text-slate-600">{{ st.grade }}</td>
+        <td class="px-5 py-3.5">
+          <a href="{% url 'crm:family_detail' st.guardian_id %}" class="text-brand-600 hover:underline">{{ st.guardian.full_name }}</a>
+        </td>
+        <td class="px-5 py-3.5 text-xs">
+          {% if st.allergies_medical_notes and st.allergies_medical_notes != "None" %}
+          <span class="badge bg-amber-100 text-amber-800">{{ st.allergies_medical_notes }}</span>
+          {% else %}
+          <span class="text-slate-400">None</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3.5">
+          <div class="flex flex-wrap gap-1">
+            {% for enr in st.enrollments.all %}
+            <span class="badge bg-brand-50 text-brand-700">{{ enr.activity.name }}</span>
+            {% empty %}
+            <span class="text-xs text-slate-400">—</span>
+            {% endfor %}
+          </div>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="5" class="px-5 py-8 text-center text-slate-500">No students found.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

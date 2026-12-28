@@ -1,0 +1,38 @@
+<div class="overflow-x-auto">
+  <table class="min-w-full divide-y divide-slate-200 text-xs">
+    <thead class="bg-slate-50 font-semibold uppercase tracking-wider text-slate-500">
+      <tr>
+        <th class="px-4 py-3 text-left">Timestamp</th>
+        <th class="px-4 py-3 text-left">Event</th>
+        <th class="px-4 py-3 text-left">Actor &amp; Role</th>
+        <th class="px-4 py-3 text-left">Target</th>
+        <th class="px-4 py-3 text-left">Metadata &amp; Request ID</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100 bg-white">
+      {% for entry in logs %}
+      <tr class="hover:bg-slate-50/80">
+        <td class="px-4 py-3 font-mono whitespace-nowrap text-slate-600">{{ entry.created_at|date:"Y-m-d H:i:s" }}</td>
+        <td class="px-4 py-3 whitespace-nowrap">
+          <span class="badge {% if entry.action == 'IBAN_REVEALED' %}bg-amber-100 text-amber-900{% elif entry.action == 'UNAUTHORIZED_ACCESS_ATTEMPT' %}bg-rose-100 text-rose-800{% elif entry.action == 'SEPA_EXPORT' %}bg-purple-100 text-purple-800{% else %}bg-slate-100 text-slate-700{% endif %}">
+            {{ entry.action }}
+          </span>
+        </td>
+        <td class="px-4 py-3">
+          <div class="font-medium text-slate-900">{{ entry.actor_email }}</div>
+          <div class="text-slate-500">{{ entry.actor_role }}</div>
+        </td>
+        <td class="px-4 py-3 font-mono text-slate-700">{{ entry.target_type }}{% if entry.target_id %}:{{ entry.target_id }}{% endif %}</td>
+        <td class="px-4 py-3 font-mono text-[11px] text-slate-600">
+          <div>{{ entry.metadata }}</div>
+          {% if entry.request_id %}<div class="text-slate-400">req={{ entry.request_id }}</div>{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="5" class="px-4 py-8 text-center text-slate-500">No audit events found.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

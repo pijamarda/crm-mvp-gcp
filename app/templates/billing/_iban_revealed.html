@@ -1,0 +1,15 @@
+<div class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 space-y-1.5">
+  <div class="flex items-center justify-between gap-2">
+    <span class="font-mono text-xs font-bold text-amber-950 select-all">{{ plaintext_iban }}</span>
+    <button
+      type="button"
+      class="rounded-md border border-amber-400 bg-white px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-100 transition"
+      hx-get="{% url 'billing:mask_iban' mandate.pk %}"
+      hx-target="#iban-box-{{ mandate.pk }}"
+      hx-swap="innerHTML"
+    >
+      Hide
+    </button>
+  </div>
+  <div class="text-[11px] text-amber-800">Access recorded in immutable security audit log (`IBAN_REVEALED`).</div>
+</div>

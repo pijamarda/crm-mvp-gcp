@@ -1,0 +1,49 @@
+# Build & Test Pipeline: runs Django security/unit tests, builds single container, pushes to Artifact Registry.
+substitutions:
+  _REGION: europe-southwest1
+  _SERVICE_NAME: school-crm
+  _AR_REPO: school-crm-repo
+  _IMAGE_TAG: latest
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  - id: test-django
+    name: python:3.12-slim
+    dir: app
+    env:
+      - DEBUG=True
+      - AUTH_MODE=dev
+      - DJANGO_SECRET_KEY=ci-test-only-secret
+      - FIELD_ENCRYPTION_KEYS=v1b7r9S8Y0b5H6t9K2m4P6q8R0u2W4y6Z8a0C2e4G6I=
+    entrypoint: sh
+    args:
+      - -c
+      - |
+        pip install --no-cache-dir -r requirements.txt
+        python manage.py check
+        python manage.py makemigrations --check --dry-run
+        pytest -v
+
+  - id: build-container
+    name: gcr.io/cloud-builders/docker
+    dir: app
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:${_IMAGE_TAG}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:${BUILD_ID}
+      - .
+
+  - id: push-container
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}
+
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:${_IMAGE_TAG}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:${BUILD_ID}

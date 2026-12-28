@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (gitignored) when applying infra/runtime manually.
+# Cloud Build demo-up / demo-down pipelines pass these values automatically via substitutions.
+
+project_id             = "your-gcp-project-id"
+region                 = "europe-southwest1"
+state_bucket_name      = "your-gcp-project-id-tofu-state"
+image_tag              = "latest"
+db_tier                = "db-f1-micro"
+db_activation_policy   = "ALWAYS"
+db_deletion_protection = false
+max_instance_count     = 2

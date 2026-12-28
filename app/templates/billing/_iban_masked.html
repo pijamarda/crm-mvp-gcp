@@ -1,0 +1,16 @@
+<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+  <span class="font-mono text-xs text-slate-800">{{ mandate.masked_iban }}</span>
+  {% if can_reveal_iban %}
+  <button
+    type="button"
+    class="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-700 transition"
+    hx-post="{% url 'billing:reveal_iban' mandate.pk %}"
+    hx-target="#iban-box-{{ mandate.pk }}"
+    hx-swap="innerHTML"
+  >
+    Reveal (Audited)
+  </button>
+  {% else %}
+  <span class="text-[11px] text-slate-400">Restricted</span>
+  {% endif %}
+</div>

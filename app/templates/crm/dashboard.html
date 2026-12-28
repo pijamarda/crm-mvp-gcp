@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — School CRM{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Operations Dashboard</h1>
+    <p class="text-sm text-slate-500">Migrated from legacy Google Sheets into an encrypted, role-protected serverless CRM.</p>
+  </div>
+  <div class="flex items-center gap-2">
+    {% if can_edit_crm %}
+    <a href="{% url 'crm:family_create' %}" class="btn-primary">+ New Family</a>
+    <a href="{% url 'crm:enrollment_create' %}" class="btn-secondary">+ Enroll Student</a>
+    {% endif %}
+    {% if can_edit_billing %}
+    <a href="{% url 'billing:invoice_list' %}" class="btn-secondary">Billing &amp; SEPA</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+  <div class="card p-5">
+    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Active Students</div>
+    <div class="mt-2 flex items-baseline justify-between">
+      <div class="text-3xl font-bold text-slate-900">{{ active_students }}</div>
+      <span class="text-xs text-slate-500">{{ active_families }} families</span>
+    </div>
+  </div>
+  <div class="card p-5">
+    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Activity Occupancy</div>
+    <div class="mt-2 flex items-baseline justify-between">
+      <div class="text-3xl font-bold text-slate-900">{{ occupancy_pct }}%</div>
+      <span class="text-xs text-slate-500">{{ active_enrollments }} active seats</span>
+    </div>
+  </div>
+  <div class="card p-5">
+    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Latest Billing ({{ period_label }})</div>
+    <div class="mt-2 flex items-baseline justify-between">
+      <div class="text-2xl font-bold text-emerald-700">{{ monthly_collected }} €</div>
+      <span class="text-xs text-slate-500">of {{ monthly_billed }} € billed</span>
+    </div>
+  </div>
+  <div class="card p-5">
+    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Overdue Invoices</div>
+    <div class="mt-2 flex items-baseline justify-between">
+      <div class="text-3xl font-bold {% if overdue_count > 0 %}text-rose-600{% else %}text-emerald-600{% endif %}">{{ overdue_count }}</div>
+      <a href="{% url 'billing:invoice_list' %}?status=OVERDUE" class="text-xs font-medium text-brand-600 hover:underline">Review →</a>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="card lg:col-span-2 overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-slate-900">Extra-Activities Occupancy</h2>
+      <a href="{% url 'crm:activity_list' %}" class="text-xs font-medium text-brand-600 hover:underline">Manage activities</a>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for act in activities_summary %}
+      <div class="px-5 py-3.5 flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-sm font-medium text-slate-900 truncate">{{ act.name }}</div>
+          <div class="text-xs text-slate-500">{{ act.category }} · {{ act.schedule_text }} · {{ act.monthly_fee_eur }} €/mo</div>
+        </div>
+        <div class="w-40 shrink-0">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="font-medium text-slate-700">{{ act.enrolled_count }} / {{ act.max_capacity }}</span>
+            <span class="text-slate-500">{{ act.occupancy_percent }}%</span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+            <div class="h-full rounded-full {% if act.occupancy_percent >= 90 %}bg-rose-500{% elif act.occupancy_percent >= 70 %}bg-amber-500{% else %}bg-brand-600{% endif %}" style="width: {{ act.occupancy_percent }}%"></div>
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="px-5 py-8 text-center text-sm text-slate-500">No active activities yet. Run <code>python manage.py seed_demo_data</code> to load demo data.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-slate-900">Overdue Attention</h2>
+      <span class="badge bg-rose-100 text-rose-800">{{ overdue_count }}</span>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for inv in overdue_invoices %}
+      <div class="px-5 py-3.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <a href="{% url 'crm:family_detail' inv.guardian_id %}" class="text-sm font-medium text-slate-900 hover:text-brand-600 truncate block">{{ inv.guardian.full_name }}</a>
+          <div class="text-xs text-slate-500">{{ inv.invoice_number }} · Due {{ inv.due_date }}</div>
+        </div>
+        <div class="text-sm font-semibold text-rose-700 shrink-0">{{ inv.balance_due_eur }} €</div>
+      </div>
+      {% empty %}
+      <div class="px-5 py-8 text-center text-sm text-emerald-700">No overdue invoices.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

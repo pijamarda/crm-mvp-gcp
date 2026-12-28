@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Extra-Activities — School CRM{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Extra-Curricular Activities</h1>
+    <p class="text-sm text-slate-500">Schedules, monthly EUR fees, capacity limits, and live occupancy.</p>
+  </div>
+  {% if can_edit_crm %}
+  <div class="flex items-center gap-2">
+    <a href="{% url 'crm:enrollment_create' %}" class="btn-secondary">+ Enroll Student</a>
+    <a href="{% url 'crm:activity_create' %}" class="btn-primary">+ New Activity</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="mb-4">
+  <input
+    type="search"
+    name="q"
+    value="{{ query }}"
+    placeholder="Filter activities by name, category, or instructor..."
+    class="input-field max-w-md"
+    hx-get="{% url 'crm:activity_list' %}"
+    hx-trigger="keyup changed delay:250ms, search"
+    hx-target="#activity-cards-container"
+  />
+</div>
+
+<div id="activity-cards-container">
+  {% include "crm/_activity_cards.html" %}
+</div>
+{% endblock %}

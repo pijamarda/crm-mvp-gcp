@@ -1,0 +1,28 @@
+# SQL-Pause Pipeline: halts Cloud SQL compute billing (~1.70 EUR/mo disk-only) while preserving all demo data.
+substitutions:
+  _SERVICE_NAME: school-crm
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  - id: pause-cloud-sql
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: sh
+    args:
+      - -ec
+      - |
+        INSTANCE_NAME=$(gcloud sql instances list \
+          --project="${PROJECT_ID}" \
+          --filter="name:${_SERVICE_NAME}-pg-*" \
+          --format="value(name)" | head -n 1)
+        if [ -z "${INSTANCE_NAME}" ]; then
+          echo "No active Cloud SQL instance matching ${_SERVICE_NAME}-pg-* found."
+          exit 0
+        fi
+        echo "Pausing Cloud SQL instance: ${INSTANCE_NAME} (activation-policy=NEVER)..."
+        gcloud sql instances patch "${INSTANCE_NAME}" \
+          --project="${PROJECT_ID}" \
+          --activation-policy=NEVER \
+          --quiet
+        echo "Cloud SQL paused. Compute billing halted; data preserved on disk (~1.70 EUR/month)."

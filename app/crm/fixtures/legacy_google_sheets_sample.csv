@@ -1,0 +1,4 @@
+guardian_name,guardian_email,guardian_phone,guardian_dni,student_name,student_grade,student_allergies,activity_name,discount_percent,iban
+Marta Serrano López,marta.serrano@ejemplo-familia.es,+34 611 223 344,00002001A,Hugo Serrano,3º Primaria,None,Robotics & Coding,0,ES1599990000000000001001
+Marta Serrano López,marta.serrano@ejemplo-familia.es,+34 611 223 344,00002001A,Alba Serrano,1º Primaria,None,Painting & Ceramics,10,ES1599990000000000001001
+Jorge Prieto Vega,jorge.prieto@ejemplo-familia.es,+34 622 334 455,00002002B,Bruno Prieto,5º Primaria,Tree nut allergy,Football Academy,0,ES8599990000000000001002

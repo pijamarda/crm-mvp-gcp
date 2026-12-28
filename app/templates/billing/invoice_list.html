@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Billing &amp; SEPA — School CRM{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Monthly EUR Billing &amp; SEPA Reconciliation</h1>
+    <p class="text-sm text-slate-500">Generate idempotent monthly invoices, reconcile payments via HTMX, and export audited SEPA CSVs.</p>
+  </div>
+  {% if can_edit_billing %}
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="{% url 'billing:sepa_export_csv' %}?period={{ selected_period }}" class="btn-secondary">Export SEPA CSV (Masked)</a>
+    <a href="{% url 'billing:sepa_export_csv' %}?period={{ selected_period }}&full_iban=1" class="btn-secondary">Export SEPA CSV (Full IBAN · Audited)</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if can_edit_billing %}
+<div class="card p-4 mb-5">
+  <form method="post" action="{% url 'billing:generate_batch' %}" class="flex flex-wrap items-end gap-3">
+    {% csrf_token %}
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Billing Year</label>
+      {{ generate_form.billing_year }}
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Billing Month</label>
+      {{ generate_form.billing_month }}
+    </div>
+    <button type="submit" class="btn-primary">Generate Monthly Invoices</button>
+    <span class="text-xs text-slate-500">Skips families already invoiced for the selected period.</span>
+  </form>
+</div>
+{% endif %}
+
+<div class="card overflow-hidden">
+  <div class="p-4 border-b border-slate-200 flex flex-wrap items-center gap-3">
+    <input
+      type="search"
+      name="q"
+      value="{{ query }}"
+      placeholder="Search invoice # or guardian..."
+      class="input-field max-w-xs"
+      hx-get="{% url 'billing:invoice_list' %}"
+      hx-trigger="keyup changed delay:250ms, search"
+      hx-target="#invoice-table-container"
+      hx-include="[name='status'], [name='period']"
+    />
+    <select
+      name="status"
+      class="input-field w-40"
+      hx-get="{% url 'billing:invoice_list' %}"
+      hx-trigger="change"
+      hx-target="#invoice-table-container"
+      hx-include="[name='q'], [name='period']"
+    >
+      <option value="">All Statuses</option>
+      {% for val, label in statuses %}
+      <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select
+      name="period"
+      class="input-field w-36"
+      hx-get="{% url 'billing:invoice_list' %}"
+      hx-trigger="change"
+      hx-target="#invoice-table-container"
+      hx-include="[name='q'], [name='status']"
+    >
+      <option value="">All Periods</option>
+      {% for p in period_choices %}
+      <option value="{{ p }}" {% if selected_period == p %}selected{% endif %}>{{ p }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div id="invoice-table-container">
+    {% include "billing/_invoice_table.html" %}
+  </div>
+</div>
+{% endblock %}

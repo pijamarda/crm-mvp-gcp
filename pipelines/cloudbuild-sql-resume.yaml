@@ -1,0 +1,28 @@
+# SQL-Resume Pipeline: wakes a paused Cloud SQL instance (~1-2 min) before a demo.
+substitutions:
+  _SERVICE_NAME: school-crm
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  - id: resume-cloud-sql
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: sh
+    args:
+      - -ec
+      - |
+        INSTANCE_NAME=$(gcloud sql instances list \
+          --project="${PROJECT_ID}" \
+          --filter="name:${_SERVICE_NAME}-pg-*" \
+          --format="value(name)" | head -n 1)
+        if [ -z "${INSTANCE_NAME}" ]; then
+          echo "No Cloud SQL instance matching ${_SERVICE_NAME}-pg-* found. Run demo-up instead."
+          exit 1
+        fi
+        echo "Resuming Cloud SQL instance: ${INSTANCE_NAME} (activation-policy=ALWAYS)..."
+        gcloud sql instances patch "${INSTANCE_NAME}" \
+          --project="${PROJECT_ID}" \
+          --activation-policy=ALWAYS \
+          --quiet
+        echo "Cloud SQL resumed and ready for demo."

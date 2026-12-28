@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}{{ guardian.full_name }} — School CRM{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <a href="{% url 'crm:family_list' %}" class="text-xs font-medium text-slate-500 hover:text-brand-600">← Back to Families</a>
+</div>
+
+<div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+  <div>
+    <div class="flex items-center gap-2.5">
+      <h1 class="text-2xl font-bold text-slate-900">{{ guardian.full_name }}</h1>
+      {% if guardian.is_active %}
+      <span class="badge bg-emerald-100 text-emerald-800">Active</span>
+      {% else %}
+      <span class="badge bg-slate-200 text-slate-700">Archived</span>
+      {% endif %}
+    </div>
+    <p class="text-sm text-slate-500 mt-1">{{ guardian.email }} · {{ guardian.phone|default:"No phone" }} · DNI: <span class="font-mono">{{ guardian.tax_id_dni|default:"—" }}</span></p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    {% if can_edit_crm %}
+    <a href="{% url 'crm:family_edit' guardian.pk %}" class="btn-secondary">Edit Family</a>
+    <a href="{% url 'crm:student_create' %}?guardian={{ guardian.pk }}" class="btn-primary">+ Add Student</a>
+    <form method="post" action="{% url 'crm:family_toggle_archive' guardian.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn-secondary">{% if guardian.is_active %}Archive{% else %}Reactivate{% endif %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <!-- SEPA Mandate Card -->
+  <div class="card p-5 lg:col-span-1 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-slate-900">SEPA Bank Mandate</h2>
+      {% if can_edit_billing %}
+      <a href="{% url 'billing:mandate_edit' guardian.pk %}" class="text-xs font-medium text-brand-600 hover:underline">
+        {% if mandate %}Update{% else %}+ Add Mandate{% endif %}
+      </a>
+      {% endif %}
+    </div>
+
+    {% if mandate %}
+    <dl class="text-sm space-y-2.5">
+      <div>
+        <dt class="text-xs text-slate-500">Mandate Ref</dt>
+        <dd class="font-mono text-slate-800">{{ mandate.mandate_ref }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-slate-500">Account Holder</dt>
+        <dd class="text-slate-800">{{ mandate.account_holder_name }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-slate-500">BIC / SWIFT</dt>
+        <dd class="font-mono text-slate-800">{{ mandate.bic|default:"—" }}</dd>
+      </div>
+      <div class="pt-1">
+        <dt class="text-xs text-slate-500 mb-1.5">IBAN (Application-Encrypted at Rest)</dt>
+        <dd id="iban-box-{{ mandate.pk }}">
+          {% include "billing/_iban_masked.html" with mandate=mandate %}
+        </dd>
+      </div>
+    </dl>
+    {% else %}
+    <p class="text-sm text-slate-500">No SEPA direct debit mandate registered for this guardian.</p>
+    {% endif %}
+
+    {% if guardian.address or guardian.notes %}
+    <div class="pt-4 border-t border-slate-100 text-xs text-slate-600 space-y-2">
+      {% if guardian.address %}<div><span class="font-semibold text-slate-700">Address:</span> {{ guardian.address }}</div>{% endif %}
+      {% if guardian.notes %}<div><span class="font-semibold text-slate-700">Notes:</span> {{ guardian.notes }}</div>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Students & Enrollments -->
+  <div class="lg:col-span-2 space-y-6">
+    <div class="card overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-900">Students &amp; Extra-Activities</h2>
+        {% if can_edit_crm %}
+        <a href="{% url 'crm:enrollment_create' %}" class="text-xs font-medium text-brand-600 hover:underline">+ New Enrollment</a>
+        {% endif %}
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% for student in students %}
+        <div class="p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="font-semibold text-slate-900">{{ student.full_name }} <span class="text-xs font-normal text-slate-500">({{ student.grade }})</span></div>
+              {% if student.allergies_medical_notes and student.allergies_medical_notes != "None" %}
+              <div class="mt-1 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 inline-block">
+                Medical / Allergy: {{ student.allergies_medical_notes }}
+              </div>
+              {% endif %}
+            </div>
+            {% if can_edit_crm %}
+            <div class="flex items-center gap-3 text-xs">
+              <a href="{% url 'crm:enrollment_create' %}?student={{ student.pk }}" class="text-brand-600 hover:underline">+ Enroll</a>
+              <a href="{% url 'crm:student_edit' student.pk %}" class="text-slate-500 hover:text-slate-800">Edit</a>
+            </div>
+            {% endif %}
+          </div>
+
+          <div class="mt-3 flex flex-wrap gap-2">
+            {% for enr in student.enrollments.all %}
+            <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs flex items-center gap-2">
+              <span class="font-medium text-slate-800">{{ enr.activity.name }}</span>
+              <span class="text-slate-500">{{ enr.monthly_net_fee_eur }} €/mo{% if enr.discount_percent > 0 %} (-{{ enr.discount_percent }}%){% endif %}</span>
+              <span class="badge {% if enr.status == 'ACTIVE' %}bg-emerald-100 text-emerald-800{% elif enr.status == 'WAITLISTED' %}bg-amber-100 text-amber-800{% else %}bg-slate-200 text-slate-700{% endif %}">{{ enr.status }}</span>
+            </div>
+            {% empty %}
+            <span class="text-xs text-slate-400">No activity enrollments yet.</span>
+            {% endfor %}
+          </div>
+        </div>
+        {% empty %}
+        <div class="p-6 text-center text-sm text-slate-500">No students linked to this family yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Recent Invoices -->
+    <div class="card overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-900">Recent Monthly Invoices (EUR)</h2>
+        <a href="{% url 'billing:invoice_list' %}?q={{ guardian.full_name|urlencode }}" class="text-xs font-medium text-brand-600 hover:underline">View in Billing →</a>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+          <thead class="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+            <tr>
+              <th class="px-5 py-2.5 text-left">Invoice</th>
+              <th class="px-5 py-2.5 text-left">Period</th>
+              <th class="px-5 py-2.5 text-right">Total</th>
+              <th class="px-5 py-2.5 text-left">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for inv in invoices %}
+            <tr>
+              <td class="px-5 py-3 font-mono text-xs">{{ inv.invoice_number }}</td>
+              <td class="px-5 py-3 text-xs text-slate-600">{{ inv.billing_period }} (due {{ inv.due_date }})</td>
+              <td class="px-5 py-3 text-right font-medium">{{ inv.total_eur }} €</td>
+              <td class="px-5 py-3">
+                <span class="badge {% if inv.status == 'PAID' %}bg-emerald-100 text-emerald-800{% elif inv.status == 'OVERDUE' %}bg-rose-100 text-rose-800{% elif inv.status == 'ISSUED' %}bg-sky-100 text-sky-800{% else %}bg-slate-200 text-slate-700{% endif %}">{{ inv.status }}</span>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="4" class="px-5 py-6 text-center text-xs text-slate-500">No invoices generated for this family yet.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

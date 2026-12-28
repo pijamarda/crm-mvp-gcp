@@ -1,0 +1,23 @@
+<div class="overflow-x-auto">
+  <table class="min-w-full divide-y divide-slate-200 text-sm">
+    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <tr>
+        <th class="px-5 py-3 text-left">Invoice</th>
+        <th class="px-5 py-3 text-left">Guardian &amp; Masked IBAN</th>
+        <th class="px-5 py-3 text-left">Period / Due</th>
+        <th class="px-5 py-3 text-right">Total / Due</th>
+        <th class="px-5 py-3 text-left">Status</th>
+        <th class="px-5 py-3 text-right">Reconciliation</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100 bg-white">
+      {% for invoice in invoices %}
+        {% include "billing/_invoice_row.html" with invoice=invoice %}
+      {% empty %}
+      <tr>
+        <td colspan="6" class="px-5 py-8 text-center text-slate-500">No invoices match your filter.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

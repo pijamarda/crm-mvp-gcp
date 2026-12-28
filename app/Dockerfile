@@ -1,0 +1,60 @@
+# Stage 1: Compile minified Tailwind CSS using standalone CLI (zero Node.js in final image)
+FROM debian:bookworm-slim AS tailwind-builder
+
+ARG TARGETARCH=amd64
+ARG TAILWIND_VERSION=v3.4.17
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN ARCH_SUFFIX=$([ "$TARGETARCH" = "arm64" ] && echo "arm64" || echo "x64") \
+    && curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-${ARCH_SUFFIX}" \
+       -o /usr/local/bin/tailwindcss \
+    && chmod +x /usr/local/bin/tailwindcss
+
+COPY tailwind.config.js ./
+COPY static/css/input.css ./static/css/input.css
+COPY templates ./templates
+COPY accounts ./accounts
+COPY crm ./crm
+COPY billing ./billing
+COPY audit ./audit
+
+RUN /usr/local/bin/tailwindcss -i ./static/css/input.css -o ./static/css/app.css --minify
+
+
+# Stage 2: Minimal non-root Python 3.12 runtime for Cloud Run
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PORT=8080
+
+RUN apt-get update && apt-get install -y --no-install-recommends libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system appgroup && useradd --system --gid appgroup --home /app appuser
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN pip install --upgrade pip && pip install -r requirements.txt
+
+COPY --chown=appuser:appgroup . ./
+COPY --from=tailwind-builder --chown=appuser:appgroup /build/static/css/app.css ./static/css/app.css
+
+# Collect static assets at build time using a build-only dummy encryption key and DEBUG=True
+RUN DEBUG=True \
+    AUTH_MODE=dev \
+    DJANGO_SECRET_KEY=build-only-collectstatic-key \
+    FIELD_ENCRYPTION_KEYS=v1b7r9S8Y0b5H6t9K2m4P6q8R0u2W4y6Z8a0C2e4G6I= \
+    python manage.py collectstatic --noinput \
+    && chown -R appuser:appgroup /app/staticfiles
+
+USER appuser
+
+EXPOSE 8080
+
+CMD ["sh", "-c", "gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8080} --workers 2 --threads 4 --timeout 60 --access-logfile - --error-logfile -"]

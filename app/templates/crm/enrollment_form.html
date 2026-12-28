@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Enroll Student — School CRM{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto">
+  <h1 class="text-2xl font-bold text-slate-900 mb-5">Enroll Student in Extra-Activity</h1>
+  <form method="post" class="card p-6 space-y-4">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+      {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+    </div>
+    {% endif %}
+    {% for field in form %}
+    <div>
+      <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-slate-700 mb-1">{{ field.label }}</label>
+      {{ field }}
+      {% for err in field.errors %}<p class="mt-1 text-xs text-rose-600">{{ err }}</p>{% endfor %}
+    </div>
+    {% endfor %}
+    <div class="pt-2 flex items-center gap-3">
+      <button type="submit" class="btn-primary">Save Enrollment</button>
+      <a href="{% url 'crm:activity_list' %}" class="btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
