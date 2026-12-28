@@ -12,11 +12,51 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 from django.urls import reverse
 
+from accounts.middleware import verify_iap_jwt_assertion
 from accounts.roles import ROLE_ADMIN, ROLE_COORDINATOR, ROLE_TREASURER, ROLE_VIEWER, get_user_role
 from config.security import IBANRedactingFilter
 from config.settings import validate_runtime_security_config
 
 pytestmark = pytest.mark.django_db
+
+
+def test_verify_iap_jwt_assertion_with_real_es256_jwk_set():
+    import json
+    import time
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    jwk_dict = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(private_key.public_key()))
+    jwk_dict["kid"] = "iap-test-key-1"
+    jwk_dict["alg"] = "ES256"
+    jwk_dict["use"] = "sig"
+    jwk_set = {"keys": [jwk_dict]}
+
+    aud = "/projects/123456789012/locations/europe-southwest1/services/school-crm"
+    now = int(time.time())
+    token = jwt.encode(
+        {
+            "iss": "https://cloud.google.com/iap",
+            "aud": aud,
+            "email": "admin@school.org",
+            "sub": "accounts.google.com:12345",
+            "iat": now,
+            "exp": now + 300,
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "iap-test-key-1"},
+    )
+
+    with override_settings(
+        IAP_EXPECTED_AUDIENCE=aud,
+        IAP_CERTS_URL="https://www.gstatic.com/iap/verify/public_key-jwk",
+    ):
+        with patch("google.oauth2.id_token._fetch_certs", return_value=jwk_set):
+            claims = verify_iap_jwt_assertion(token)
+            assert claims["email"] == "admin@school.org"
+            assert claims["aud"] == aud
 
 
 def test_fail_closed_when_dev_mode_and_debug_false():

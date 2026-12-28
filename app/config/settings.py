@@ -101,7 +101,7 @@ ALLOWED_WORKSPACE_DOMAIN = os.environ.get("ALLOWED_WORKSPACE_DOMAIN", "colegio-d
 IAP_EXPECTED_AUDIENCE = os.environ.get("IAP_EXPECTED_AUDIENCE", "").strip()
 IAP_CERTS_URL = os.environ.get(
     "IAP_CERTS_URL",
-    "https://www.gstatic.com/iap/verify/public_key-jwt",
+    "https://www.gstatic.com/iap/verify/public_key-jwk",
 ).strip()
 IAP_ISSUER = "https://cloud.google.com/iap"
 INITIAL_ADMIN_EMAILS = {e.lower() for e in _env_list("INITIAL_ADMIN_EMAILS", ["admin@colegio-demo.es"])}
