@@ -45,12 +45,16 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 COPY --chown=appuser:appgroup . ./
 COPY --from=tailwind-builder --chown=appuser:appgroup /build/static/css/app.css ./static/css/app.css
 
-# Collect static assets at build time using a build-only dummy encryption key and DEBUG=True
-RUN DEBUG=True \
-    AUTH_MODE=dev \
-    DJANGO_SECRET_KEY=build-only-collectstatic-key \
+# Collect compressed + hashed static assets & manifest (staticfiles.json) at build time
+RUN DEBUG=False \
+    AUTH_MODE=iap \
+    IAP_EXPECTED_AUDIENCE=build-only-audience \
+    ALLOWED_WORKSPACE_DOMAIN=build.local \
+    DB_HOST=127.0.0.1 \
+    DJANGO_SECRET_KEY=build-collectstatic-non-dev-placeholder-key \
     FIELD_ENCRYPTION_KEYS=v1b7r9S8Y0b5H6t9K2m4P6q8R0u2W4y6Z8a0C2e4G6I= \
     python manage.py collectstatic --noinput \
+    && test -f /app/staticfiles/staticfiles.json \
     && chown -R appuser:appgroup /app/staticfiles
 
 USER appuser
