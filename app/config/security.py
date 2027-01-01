@@ -43,6 +43,9 @@ class IBANRedactingFilter(logging.Filter):
         return True
 
 
+_SAFE_TRACE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 class RequestIDMiddleware:
     """Attach a correlation ID to every request and response."""
 
@@ -51,7 +54,8 @@ class RequestIDMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         cloud_trace = request.META.get("HTTP_X_CLOUD_TRACE_CONTEXT", "")
-        request_id = cloud_trace.split("/")[0].strip() if cloud_trace else str(uuid.uuid4())
+        candidate = cloud_trace.split("/")[0].strip() if cloud_trace else ""
+        request_id = candidate if _SAFE_TRACE_ID_RE.match(candidate) else str(uuid.uuid4())
         request.request_id = request_id
         response = self.get_response(request)
         response["X-Request-ID"] = request_id

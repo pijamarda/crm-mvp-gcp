@@ -6,6 +6,7 @@ import csv
 import io
 from decimal import Decimal
 
+from cryptography.fernet import InvalidToken
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q, Sum
@@ -15,7 +16,13 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.roles import ALL_ROLES, ROLE_ADMIN, ROLE_COORDINATOR, ROLE_TREASURER, role_required
 from billing.models import Invoice, InvoiceStatus, Payment
-from crm.csv_import import CSV_HEADERS, commit_csv_import, parse_and_validate_csv
+from crm.csv_import import (
+    CSV_HEADERS,
+    commit_csv_import,
+    decrypt_pending_csv_payload,
+    encrypt_pending_csv_payload,
+    parse_and_validate_csv,
+)
 from crm.forms import ActivityForm, EnrollmentForm, GuardianForm, LegacyCSVUploadForm, StudentForm
 from crm.models import Activity, Enrollment, EnrollmentStatus, Guardian, Student
 
@@ -280,13 +287,20 @@ def csv_import_view(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         action = request.POST.get("step", "preview")
         if action == "commit":
-            csv_text = request.session.get("pending_csv_import", "")
-            if not csv_text:
+            encrypted_token = request.session.get("pending_csv_import_enc", "")
+            request.session.pop("pending_csv_import", None)
+            if not encrypted_token:
                 messages.error(request, "No pending CSV import found. Please upload and preview first.")
                 return redirect("crm:csv_import")
             try:
+                csv_text = decrypt_pending_csv_payload(encrypted_token)
+            except InvalidToken:
+                request.session.pop("pending_csv_import_enc", None)
+                messages.error(request, "Pending CSV preview expired or is invalid. Please upload and preview again.")
+                return redirect("crm:csv_import")
+            try:
                 stats = commit_csv_import(csv_text, request=request)
-                request.session.pop("pending_csv_import", None)
+                request.session.pop("pending_csv_import_enc", None)
                 messages.success(
                     request,
                     (
@@ -310,10 +324,11 @@ def csv_import_view(request: HttpRequest) -> HttpResponse:
                     messages.error(request, "CSV file must be UTF-8 encoded.")
                 else:
                     preview = parse_and_validate_csv(csv_text)
+                    request.session.pop("pending_csv_import", None)
                     if preview.can_commit:
-                        request.session["pending_csv_import"] = csv_text
+                        request.session["pending_csv_import_enc"] = encrypt_pending_csv_payload(csv_text)
                     else:
-                        request.session.pop("pending_csv_import", None)
+                        request.session.pop("pending_csv_import_enc", None)
     else:
         form = LegacyCSVUploadForm()
 

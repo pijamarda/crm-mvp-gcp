@@ -62,3 +62,33 @@ def test_audit_ui_role_enforcement(client):
     resp = client.get(reverse("audit:list"))
     assert resp.status_code == 200
     assert b"CSV_IMPORT" in resp.content
+
+
+@override_settings(AUTH_MODE="dev", DEBUG=True)
+def test_audit_log_resists_malformed_xff_spoofing_and_oversized_paths(client):
+    # Switch to Viewer and trigger UNAUTHORIZED_ACCESS_ATTEMPT on >64-char admin URL with malformed/spoofed XFF
+    client.post(reverse("accounts:dev_switch_persona"), {"email": "lectura@colegio-demo.es"})
+    long_admin_path = "/admin/" + ("a" * 180) + "/"
+    resp = client.get(
+        long_admin_path,
+        HTTP_X_FORWARDED_FOR="not-an-ip, 198.51.100.10, 203.0.113.42",
+        HTTP_X_CLOUD_TRACE_CONTEXT="bad trace header!" + ("x" * 100) + "/1;o=1",
+    )
+    assert resp.status_code == 403
+    entry = AuditLog.objects.filter(action=AuditAction.UNAUTHORIZED_ACCESS_ATTEMPT).first()
+    assert entry is not None
+    # Rightmost valid public IP wins over prepended client values; malformed values don't crash
+    assert entry.ip_address == "203.0.113.42"
+    assert len(entry.target_id) <= 255
+    assert len(entry.request_id) <= 64
+
+    # Purely malformed X-Forwarded-For falls back safely without raising DataError
+    resp2 = client.get(
+        "/admin/",
+        HTTP_X_FORWARDED_FOR="garbage:8080",
+        REMOTE_ADDR="invalid-remote",
+    )
+    assert resp2.status_code == 403
+    latest = AuditLog.objects.filter(action=AuditAction.UNAUTHORIZED_ACCESS_ATTEMPT).first()
+    assert latest is not None
+    assert latest.ip_address is None

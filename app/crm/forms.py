@@ -71,9 +71,18 @@ class EnrollmentForm(forms.ModelForm):
         }
 
 
+MAX_CSV_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB
+
+
 class LegacyCSVUploadForm(forms.Form):
     csv_file = forms.FileField(
         label="Google Sheets Export (UTF-8 CSV)",
-        help_text="Upload a UTF-8 CSV matching the legacy spreadsheet template.",
+        help_text="Upload a UTF-8 CSV matching the legacy spreadsheet template (max 2 MB).",
         widget=forms.ClearableFileInput(attrs={"class": "input-field", "accept": ".csv,text/csv"}),
     )
+
+    def clean_csv_file(self):
+        uploaded = self.cleaned_data["csv_file"]
+        if uploaded.size and uploaded.size > MAX_CSV_UPLOAD_BYTES:
+            raise forms.ValidationError("CSV file exceeds the 2 MB maximum upload size.")
+        return uploaded

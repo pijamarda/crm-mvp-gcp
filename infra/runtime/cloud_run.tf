@@ -1,9 +1,11 @@
 locals {
+  deterministic_run_host = "${local.service_name}-${local.project_number}.${local.region}.run.app"
+
   shared_plain_env = {
     DEBUG                           = "False"
     AUTH_MODE                       = "iap"
-    ALLOWED_HOSTS                   = ".run.app,127.0.0.1,localhost"
-    CSRF_TRUSTED_ORIGINS            = "https://*.run.app"
+    ALLOWED_HOSTS                   = "${local.deterministic_run_host},.a.run.app,127.0.0.1,localhost"
+    CSRF_TRUSTED_ORIGINS            = "https://${local.deterministic_run_host},https://*.a.run.app"
     ALLOWED_WORKSPACE_DOMAIN        = local.allowed_workspace_domain
     INITIAL_ADMIN_EMAILS            = join(",", local.initial_admin_emails)
     BREAK_GLASS_ADMIN_EMAILS        = join(",", local.break_glass_admin_emails)

@@ -125,3 +125,57 @@ def test_seed_demo_data_idempotent_and_htmx_live_search(client):
     assert htmx_search.status_code == 200
     assert "María García Fernández".encode("utf-8") in htmx_search.content
     assert b"<!DOCTYPE html>" not in htmx_search.content
+
+
+@override_settings(AUTH_MODE="dev", DEBUG=True)
+def test_csv_preview_encrypts_session_payload_and_enforces_size_limit(client):
+    import base64
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.db import connection
+
+    Activity.objects.create(
+        name="Robotics & Coding", category="STEM", schedule_text="Tue", monthly_fee_eur=Decimal("55.00"), max_capacity=10
+    )
+    Activity.objects.create(
+        name="Painting & Ceramics", category="Arts", schedule_text="Fri", monthly_fee_eur=Decimal("34.00"), max_capacity=10
+    )
+    Activity.objects.create(
+        name="Football Academy", category="Sports", schedule_text="Mon", monthly_fee_eur=Decimal("42.00"), max_capacity=10
+    )
+
+    client.post(reverse("accounts:dev_switch_persona"), {"email": "tesoreria@colegio-demo.es"})
+
+    fixture_path = Path(__file__).resolve().parent / "fixtures" / "legacy_google_sheets_sample.csv"
+    csv_bytes = fixture_path.read_bytes()
+    upload = SimpleUploadedFile("sample.csv", csv_bytes, content_type="text/csv")
+
+    preview_resp = client.post(reverse("crm:csv_import"), {"step": "preview", "csv_file": upload})
+    assert preview_resp.status_code == 200
+    assert b"ES1599990000000000001001" not in preview_resp.content
+
+    # Inspect raw django_session rows (both raw and Django-decoded): plaintext IBAN must NEVER be present
+    from django.contrib.sessions.backends.db import SessionStore
+
+    store = SessionStore()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT session_data FROM django_session")
+        rows = cursor.fetchall()
+    assert rows
+    for (session_data,) in rows:
+        assert "ES1599990000000000001001" not in session_data
+        decoded_dict = store.decode(session_data)
+        serialized = str(decoded_dict)
+        assert "ES1599990000000000001001" not in serialized
+        assert "ES8599990000000000001002" not in serialized
+        assert "pending_csv_import" not in decoded_dict
+
+    # Commit succeeds from the MultiFernet-encrypted session payload
+    commit_resp = client.post(reverse("crm:csv_import"), {"step": "commit"})
+    assert commit_resp.status_code == 302
+    assert SepaMandate.objects.count() == 2
+
+    # Oversized (> 2 MB) upload is rejected cleanly
+    oversized = SimpleUploadedFile("huge.csv", b"a" * (2 * 1024 * 1024 + 10), content_type="text/csv")
+    huge_resp = client.post(reverse("crm:csv_import"), {"step": "preview", "csv_file": oversized})
+    assert huge_resp.status_code == 200
+    assert b"exceeds the 2 MB maximum" in huge_resp.content

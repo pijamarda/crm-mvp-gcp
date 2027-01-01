@@ -52,7 +52,7 @@ RUN DEBUG=False \
     ALLOWED_WORKSPACE_DOMAIN=build.local \
     DB_HOST=127.0.0.1 \
     DJANGO_SECRET_KEY=build-collectstatic-non-dev-placeholder-key \
-    FIELD_ENCRYPTION_KEYS=v1b7r9S8Y0b5H6t9K2m4P6q8R0u2W4y6Z8a0C2e4G6I= \
+    FIELD_ENCRYPTION_KEYS="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" \
     python manage.py collectstatic --noinput \
     && test -f /app/staticfiles/staticfiles.json \
     && chown -R appuser:appgroup /app/staticfiles

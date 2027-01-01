@@ -46,6 +46,12 @@ def _env_list(name: str, default: list[str] | None = None) -> list[str]:
 DEBUG = _env_bool("DEBUG", default=False)
 AUTH_MODE = os.environ.get("AUTH_MODE", "dev" if DEBUG else "iap").strip().lower()
 
+KNOWN_INSECURE_DEV_FERNET_KEYS = frozenset(
+    {
+        "v1b7r9S8Y0b5H6t9K2m4P6q8R0u2W4y6Z8a0C2e4G6I=",
+    }
+)
+
 
 def validate_runtime_security_config(
     *,
@@ -95,6 +101,11 @@ def validate_runtime_security_config(
     if not raw_keys:
         raise ImproperlyConfigured(
             "FIELD_ENCRYPTION_KEYS (or FIELD_ENCRYPTION_KEY) must be configured with at least one valid Fernet key."
+        )
+
+    if not debug and any(k in KNOWN_INSECURE_DEV_FERNET_KEYS for k in raw_keys):
+        raise ImproperlyConfigured(
+            "Refusing to start in production with the sample development FIELD_ENCRYPTION_KEYS from .env.example."
         )
 
     fernets = []
@@ -272,6 +283,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # HTTP & Cookie Security Hardening
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 X_FRAME_OPTIONS = "DENY"

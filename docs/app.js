@@ -256,20 +256,20 @@
         "Every button press is logged in Google Cloud's audit history."
       ],
       files: "infra/base/cloud_build.tf · pipelines/cloudbuild-*.yaml",
-      security: "Dedicated deployer SA · 2,500 free build-min/month",
-      techNote: "2nd-gen GitHub triggers: build-app (push to main) plus manual git_file_source triggers for demo-up, demo-down, sql-pause, and sql-resume."
+      security: "Zero secrets · Scoped build-only & deployer SAs",
+      techNote: "2nd-gen GitHub triggers: build-app runs under least-privilege school-crm-builder (no secret or state access); manual lifecycle triggers use school-crm-deployer."
     },
     github: {
       title: "GitHub Repository",
       stack: "Git Hosting",
       cost: "€0 / month",
-      desc: "Holds all application code, OpenTofu infrastructure definitions, and OpenSpec documentation in one private repository.",
+      desc: "Holds all application code, OpenTofu infrastructure definitions, OpenSpec specs, and GitHub Pages documentation with zero tracked secrets.",
       points: [
-        "Connected directly to Google Cloud Build at €0/month.",
+        "Connected directly to Google Cloud Build and GitHub Pages at €0/month.",
         "Avoids deprecated Cloud Source Repositories and costly enterprise Git hosts."
       ],
-      files: "infra/base/cloud_build.tf · .gitignore · .gcloudignore",
-      security: "Zero secrets tracked · Automated test trigger on main",
+      files: "infra/base/cloud_build.tf · .github/workflows/pages.yml · .gitignore",
+      security: "Zero secrets tracked · Protected main branch · Synthetic data only",
       techNote: "Linked via Cloud Build 2nd-gen GitHub App connection; .env, *.tfvars, and *.tfstate are strictly excluded."
     },
     iam: {
@@ -282,8 +282,8 @@
         "Never uses Google's overly broad default service account."
       ],
       files: "infra/base/iam.tf",
-      security: "Dedicated runtime & deployer SAs · Per-secret bindings",
-      techNote: "school-crm-runtime receives only per-secret secretAccessor + cloudsql.client + log/metric writer; school-crm-deployer manages runtime apply/destroy."
+      security: "Dedicated runtime, builder & deployer SAs · Per-secret bindings",
+      techNote: "school-crm-runtime gets per-secret secretAccessor + cloudsql.client; school-crm-builder builds images only; school-crm-deployer manages runtime apply/destroy."
     }
   };
 

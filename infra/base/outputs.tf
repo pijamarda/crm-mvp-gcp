@@ -35,6 +35,10 @@ output "runtime_service_account_email" {
   value = google_service_account.cloud_run_runtime.email
 }
 
+output "builder_service_account_email" {
+  value = google_service_account.cloud_build_builder.email
+}
+
 output "deployer_service_account_email" {
   value = google_service_account.cloud_build_deployer.email
 }

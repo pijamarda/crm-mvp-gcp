@@ -152,3 +152,36 @@ def test_monthly_invoice_generation_payment_and_sepa_csv_export(client):
     inv.refresh_from_db()
     assert inv.status == InvoiceStatus.PAID
     assert AuditLog.objects.filter(action=AuditAction.PAYMENT_RECORDED, target_id=inv.invoice_number).exists()
+
+
+@override_settings(AUTH_MODE="dev", DEBUG=True)
+def test_sepa_csv_export_prevents_formula_and_header_injection(client):
+    guardian = Guardian.objects.create(full_name="=CMD|' /C calc'!A0", email="formula@ejemplo-familia.es")
+    SepaMandate.objects.create(
+        guardian=guardian,
+        mandate_ref="@MANDATE-01",
+        account_holder_name="+Malicious Holder",
+        bic="-CAIXESBB",
+        iban_encrypted=VALID_IBAN,
+    )
+    student = Student.objects.create(guardian=guardian, full_name="Kid", grade="3º Primaria")
+    activity = Activity.objects.create(
+        name="Drama Club",
+        category="Arts",
+        schedule_text="Wed 16:30",
+        monthly_fee_eur=Decimal("30.00"),
+        max_capacity=10,
+    )
+    Enrollment.objects.create(student=student, activity=activity)
+    generate_monthly_invoices(2026, 12)
+
+    client.post(reverse("accounts:dev_switch_persona"), {"email": "tesoreria@colegio-demo.es"})
+    resp = client.get(reverse("billing:sepa_export_csv") + '?period=2026-xx"%3Bfoo="bar')
+    assert resp.status_code == 200
+    assert resp["Content-Disposition"] == 'attachment; filename="sepa_remittance_all_masked.csv"'
+
+    body = resp.content.decode("utf-8")
+    assert "'=CMD|' /C calc'!A0" in body
+    assert "'@MANDATE-01" in body
+    assert "'+Malicious Holder" in body
+    assert "'-CAIXESBB" in body

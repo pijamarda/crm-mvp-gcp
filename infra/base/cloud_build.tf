@@ -1,6 +1,12 @@
 # Optional Google Cloud Build 2nd-gen GitHub triggers (enable after connecting GitHub App in GCP Console).
 
 locals {
+  build_only_substitutions = {
+    _REGION       = var.region
+    _SERVICE_NAME = var.service_name
+    _AR_REPO      = google_artifact_registry_repository.app_images.repository_id
+  }
+
   common_substitutions = {
     _REGION                   = var.region
     _SERVICE_NAME             = var.service_name
@@ -36,9 +42,9 @@ resource "google_cloudbuild_trigger" "build_app" {
   name            = "${var.service_name}-build-app"
   location        = var.region
   description     = "Run Django tests, build single-container image, and push to Artifact Registry"
-  service_account = google_service_account.cloud_build_deployer.id
+  service_account = google_service_account.cloud_build_builder.id
   filename        = "pipelines/cloudbuild-build.yaml"
-  substitutions   = local.common_substitutions
+  substitutions   = local.build_only_substitutions
 
   repository_event_config {
     repository = var.github_repository_resource

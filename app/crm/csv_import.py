@@ -7,6 +7,8 @@ import io
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
+from cryptography.fernet import InvalidToken
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -16,6 +18,21 @@ from audit.services import record_audit_event
 from billing.crypto import mask_iban, validate_sepa_iban
 from billing.models import SepaMandate
 from crm.models import Activity, Enrollment, EnrollmentStatus, Guardian, Student
+
+MAX_CSV_ROWS = 2000
+PENDING_CSV_TTL_SECONDS = 900  # 15 minutes
+
+
+def encrypt_pending_csv_payload(csv_text: str) -> str:
+    """Encrypt validated CSV preview payload with MultiFernet so plaintext IBANs never enter django_session."""
+    return settings.FIELD_ENCRYPTION_MULTI_FERNET.encrypt(csv_text.encode("utf-8")).decode("utf-8")
+
+
+def decrypt_pending_csv_payload(token: str, *, ttl_seconds: int = PENDING_CSV_TTL_SECONDS) -> str:
+    """Decrypt and verify TTL on a pending CSV import payload stored in django_session."""
+    if not token:
+        raise InvalidToken("Empty token")
+    return settings.FIELD_ENCRYPTION_MULTI_FERNET.decrypt(token.encode("utf-8"), ttl=ttl_seconds).decode("utf-8")
 
 CSV_HEADERS = [
     "guardian_name",
@@ -79,6 +96,13 @@ def parse_and_validate_csv(csv_text: str) -> CSVPreviewResult:
     error_count = 0
 
     for idx, raw in enumerate(reader, start=2):
+        if len(parsed_rows) >= MAX_CSV_ROWS:
+            return CSVPreviewResult(
+                rows=[],
+                valid_count=0,
+                error_count=0,
+                header_errors=[f"CSV exceeds maximum allowed limit of {MAX_CSV_ROWS} rows per import."],
+            )
         row = ParsedCSVRow(
             row_number=idx,
             guardian_name=(raw.get("guardian_name") or "").strip(),

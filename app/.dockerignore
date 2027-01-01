@@ -1,0 +1,19 @@
+# Prevent local secrets, SQLite databases, virtualenvs, and test caches from entering container layers
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+db.sqlite3
+db.sqlite3-journal
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+staticfiles/
+media/
+.git/

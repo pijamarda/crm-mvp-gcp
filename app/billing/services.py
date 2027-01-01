@@ -16,6 +16,18 @@ from billing.models import Invoice, InvoiceLine, InvoiceStatus, Payment, Payment
 from crm.models import Enrollment, EnrollmentStatus, Guardian
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value: str) -> str:
+    """Prevent spreadsheet formula injection (CSV injection) when opened in Excel or Google Sheets."""
+    text = str(value or "")
+    stripped = text.lstrip(" ")
+    if text.startswith(_FORMULA_PREFIXES) or stripped.startswith(_FORMULA_PREFIXES):
+        return f"'{text}"
+    return text
+
+
 def _next_invoice_number(year: int, month: int, seq: int) -> str:
     return f"INV-{year:04d}-{month:02d}-{seq:04d}"
 
@@ -187,14 +199,14 @@ def export_sepa_remittance_csv(
 
         writer.writerow(
             [
-                inv.invoice_number,
+                _sanitize_csv_cell(inv.invoice_number),
                 inv.billing_period,
                 inv.due_date.isoformat(),
-                inv.guardian.full_name,
-                mandate_ref,
-                holder,
+                _sanitize_csv_cell(inv.guardian.full_name),
+                _sanitize_csv_cell(mandate_ref),
+                _sanitize_csv_cell(holder),
                 iban_col,
-                bic,
+                _sanitize_csv_cell(bic),
                 f"{inv.balance_due_eur:.2f}",
                 inv.status,
             ]

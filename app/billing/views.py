@@ -200,10 +200,13 @@ def sepa_export_csv(request: HttpRequest) -> HttpResponse:
     if period and "-" in period:
         try:
             y_s, m_s = period.split("-", 1)
-            year, month = int(y_s), int(m_s)
+            y_val, m_val = int(y_s), int(m_s)
+            if 2000 <= y_val <= 2100 and 1 <= m_val <= 12:
+                year, month = y_val, m_val
         except ValueError:
             pass
 
+    safe_period = f"{year:04d}-{month:02d}" if (year and month) else "all"
     csv_content = export_sepa_remittance_csv(
         year=year,
         month=month,
@@ -211,7 +214,7 @@ def sepa_export_csv(request: HttpRequest) -> HttpResponse:
         request=request,
     )
     suffix = "full" if include_full_iban else "masked"
-    filename = f"sepa_remittance_{period or 'all'}_{suffix}.csv"
+    filename = f"sepa_remittance_{safe_period}_{suffix}.csv"
     response = HttpResponse(csv_content, content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     response["Cache-Control"] = "no-store, private"

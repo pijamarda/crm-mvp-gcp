@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -29,13 +30,37 @@ from accounts.roles import (
 logger = logging.getLogger(__name__)
 
 EXEMPT_PATHS = ("/healthz", "/healthz/")
+_thread_local = threading.local()
+_IAP_CERTS_HTTP_TIMEOUT_SECONDS = 5
+
+
+class _BoundedGoogleRequest(google_requests.Request):
+    """Thread-local HTTP transport for IAP JWK fetches with an explicit network timeout."""
+
+    def __call__(self, url, method="GET", body=None, headers=None, timeout=None, **kwargs):
+        return super().__call__(
+            url,
+            method=method,
+            body=body,
+            headers=headers,
+            timeout=_IAP_CERTS_HTTP_TIMEOUT_SECONDS if timeout is None else timeout,
+            **kwargs,
+        )
+
+
+def _get_iap_http_request() -> google_requests.Request:
+    req = getattr(_thread_local, "iap_http_request", None)
+    if req is None:
+        req = _BoundedGoogleRequest()
+        _thread_local.iap_http_request = req
+    return req
 
 
 def verify_iap_jwt_assertion(assertion: str) -> dict:
     """Cryptographically verify the signed X-Goog-IAP-JWT-Assertion JWT."""
     claims = id_token.verify_token(
         assertion,
-        google_requests.Request(),
+        _get_iap_http_request(),
         audience=settings.IAP_EXPECTED_AUDIENCE,
         certs_url=settings.IAP_CERTS_URL,
     )

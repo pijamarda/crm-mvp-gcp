@@ -73,16 +73,14 @@ def is_google_groups_rbac_enabled() -> bool:
 
 
 def _get_authorized_session() -> AuthorizedSession:
-    global _authorized_session
-    if _authorized_session is None:
-        try:
-            credentials, _ = google.auth.default(scopes=[CLOUD_IDENTITY_GROUPS_READONLY_SCOPE])
-            _authorized_session = AuthorizedSession(credentials)
-        except Exception as exc:
-            raise GoogleGroupsSyncError(
-                f"Failed to acquire Google Cloud ADC credentials for Cloud Identity API: {exc}"
-            ) from exc
-    return _authorized_session
+    """Create a fresh AuthorizedSession per cache refresh so Gunicorn threads never share a mutable Session."""
+    try:
+        credentials, _ = google.auth.default(scopes=[CLOUD_IDENTITY_GROUPS_READONLY_SCOPE])
+        return AuthorizedSession(credentials)
+    except Exception as exc:
+        raise GoogleGroupsSyncError(
+            f"Failed to acquire Google Cloud ADC credentials for Cloud Identity API: {exc}"
+        ) from exc
 
 
 def _http_get_json(session: AuthorizedSession, url: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -198,10 +196,15 @@ def fetch_role_member_map() -> dict[str, frozenset[str]]:
         )
 
     session = _get_authorized_session()
-    result: dict[str, frozenset[str]] = {}
-    for role, group_email in role_groups.items():
-        result[role] = frozenset(_list_group_member_emails(session, group_email))
-    return result
+    close_fn = getattr(session, "close", None)
+    try:
+        result: dict[str, frozenset[str]] = {}
+        for role, group_email in role_groups.items():
+            result[role] = frozenset(_list_group_member_emails(session, group_email))
+        return result
+    finally:
+        if callable(close_fn):
+            close_fn()
 
 
 def get_role_member_map(*, force_refresh: bool = False) -> dict[str, frozenset[str]]:

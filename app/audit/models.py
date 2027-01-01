@@ -31,7 +31,7 @@ class AuditLog(models.Model):
     actor_role = models.CharField(max_length=32, blank=True)
     action = models.CharField(max_length=40, choices=AuditAction.choices, db_index=True)
     target_type = models.CharField(max_length=64, blank=True)
-    target_id = models.CharField(max_length=64, blank=True)
+    target_id = models.CharField(max_length=255, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     request_id = models.CharField(max_length=64, blank=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)

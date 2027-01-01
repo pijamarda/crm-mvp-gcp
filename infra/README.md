@@ -20,8 +20,8 @@ All-serverless Google Cloud Platform deployment defined in **OpenTofu (`>= 1.6`)
 2. **Tools (for one-time local bootstrap)**:
    - `gcloud` CLI authenticated (`gcloud auth login && gcloud auth application-default login`)
    - `tofu` (OpenTofu `>= 1.6`)
-3. **Private GitHub Repository**:
-   - Push this repository to a free private GitHub repo (avoids deprecated Cloud Source Repositories and ~$1,000/mo Secure Source Manager).
+3. **GitHub Repository**:
+   - Push this repository to GitHub (private or public — zero secrets or real PII are tracked; enable branch protection on `main` if public) to avoid deprecated Cloud Source Repositories and ~$1,000/mo Secure Source Manager.
 
 ---
 
@@ -54,7 +54,7 @@ tofu plan
 tofu apply
 ```
 
-This provisions APIs, VPC + Direct VPC Egress subnet + Private Services Access, Artifact Registry, persistent Secret Manager secrets (`DJANGO_SECRET_KEY`, `DB_PASSWORD`, `FIELD_ENCRYPTION_KEY`), and least-privilege Service Accounts (`school-crm-runtime` and `school-crm-deployer`).
+This provisions APIs, VPC + Direct VPC Egress subnet + Private Services Access, Artifact Registry, persistent Secret Manager secrets (`DJANGO_SECRET_KEY`, `DB_PASSWORD`, `FIELD_ENCRYPTION_KEY`), and least-privilege Service Accounts (`school-crm-runtime`, `school-crm-builder`, and `school-crm-deployer`).
 
 ### One-Time Google Workspace Groups RBAC Setup (Level 2)
 
@@ -78,7 +78,7 @@ gcloud beta services identity create --service=iap.googleapis.com --project="${P
 
 ## Step 3: Connect GitHub to Google Cloud Build (2nd Gen)
 
-1. Open **GCP Console → Cloud Build → Repositories (2nd gen)** → **Link Repository** and connect your private GitHub repo (one-time GitHub App authorization).
+1. Open **GCP Console → Cloud Build → Repositories (2nd gen)** → **Link Repository** and connect your GitHub repo (one-time GitHub App authorization). *(Note: on public GitHub repositories, enable branch protection on `main` and never add unapproved `pull_request` triggers; Cloud Build commit check links include your GCP project number.)*
 2. Copy the repository resource path (`projects/<project>/locations/<region>/connections/<conn>/repositories/<repo>`).
 3. In `infra/base/terraform.tfvars`, set `enable_github_triggers = true` and `github_repository_resource = "..."`, then run `tofu apply`.
 

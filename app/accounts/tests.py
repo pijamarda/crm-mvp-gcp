@@ -90,6 +90,18 @@ def test_fail_closed_when_encryption_key_missing():
         )
 
 
+def test_fail_closed_when_sample_dev_fernet_key_used_in_production():
+    with pytest.raises(ImproperlyConfigured, match="sample development FIELD_ENCRYPTION_KEYS"):
+        validate_runtime_security_config(
+            debug=False,
+            auth_mode="iap",
+            secret_key="real-prod-secret",
+            encryption_keys_raw="v1b7r9S8Y0b5H6t9K2m4P6q8R0u2W4y6Z8a0C2e4G6I=",
+            iap_audience="/projects/123/locations/eu/services/crm",
+            allowed_workspace_domain="colegio-demo.es",
+        )
+
+
 @override_settings(
     AUTH_MODE="iap",
     DEBUG=False,
