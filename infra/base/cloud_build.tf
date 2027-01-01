@@ -56,12 +56,18 @@ resource "google_cloudbuild_trigger" "lifecycle" {
   location        = var.region
   description     = each.value.description
   service_account = google_service_account.cloud_build_deployer.id
-  filename        = each.value.filename
   substitutions   = local.common_substitutions
 
   source_to_build {
     repository = var.github_repository_resource
     ref        = "refs/heads/main"
+    repo_type  = "GITHUB"
+  }
+
+  git_file_source {
+    path       = each.value.filename
+    repository = var.github_repository_resource
+    revision   = "refs/heads/main"
     repo_type  = "GITHUB"
   }
 
