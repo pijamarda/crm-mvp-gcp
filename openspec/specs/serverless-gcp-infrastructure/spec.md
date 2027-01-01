@@ -20,16 +20,23 @@ The OpenTofu configuration SHALL enable Direct Identity-Aware Proxy (`iap_enable
 - **WHEN** `infra/` IAM bindings are applied
 - **THEN** `allUsers` and `allAuthenticatedUsers` have no `roles/run.invoker` binding on the Cloud Run service, while `service-<project_number>@gcp-sa-iap.iam.gserviceaccount.com` holds `roles/run.invoker`
 
-#### Scenario: Authorized Workspace group receives IAP access
-- **WHEN** `var.iap_authorized_members` includes a Google Workspace group or domain (e.g., `group:crm-staff@school.org`)
-- **THEN** OpenTofu binds `roles/iap.httpsResourceAccessor` on the Cloud Run IAP web resource to those exact principals
+#### Scenario: Authorized Workspace groups and break-glass admin receive IAP access
+- **WHEN** `var.iap_authorized_members` includes the four CRM role Google Groups and any configured break-glass admin user (e.g., `group:crm-admins@school.org` and `user:admin@school.org`)
+- **THEN** OpenTofu binds `roles/iap.httpsResourceAccessor` on the Cloud Run IAP web resource to those exact principals so emergency recovery remains reachable across the IAP edge
 
 ### Requirement: Automatic IAP audience injection into Cloud Run
-The OpenTofu configuration SHALL compute and inject the expected Cloud Run Direct IAP JWT audience (`/projects/<project_number>/locations/<region>/services/<service_name>`) into the Cloud Run service environment variables.
+The OpenTofu configuration SHALL compute and inject the expected Cloud Run Direct IAP JWT audience (`/projects/<project_number>/locations/<region>/services/<service_name>`) into the Cloud Run service and job environment variables.
 
 #### Scenario: Expected audience matches deployed Cloud Run resource
-- **WHEN** the Cloud Run service is provisioned by `infra/`
-- **THEN** the `IAP_EXPECTED_AUDIENCE` environment variable matches the numeric project number, region, and service name of the deployed Cloud Run service
+- **WHEN** the Cloud Run service is provisioned by `infra/runtime/`
+- **THEN** `IAP_EXPECTED_AUDIENCE` matches the numeric project number, region, and service name of the deployed Cloud Run service
+
+### Requirement: Cloud Identity API and Google Groups RBAC configuration
+The OpenTofu configuration SHALL enable `cloudidentity.googleapis.com` in `infra/base/` and propagate Google Groups RBAC settings (`GOOGLE_GROUPS_RBAC_ENABLED`, `GOOGLE_GROUP_*`, `GOOGLE_GROUPS_CACHE_TTL_SECONDS`, and `BREAK_GLASS_ADMIN_EMAILS`) from `infra/base/` remote state into Cloud Run without service account key files.
+
+#### Scenario: Role groups and break-glass settings propagate via remote state
+- **WHEN** `infra/runtime/` is applied after `infra/base/`
+- **THEN** `cloudidentity.googleapis.com` is enabled and Cloud Run receives all configured `GOOGLE_GROUP_*`, cache TTL, and `BREAK_GLASS_ADMIN_EMAILS` environment variables using keyless runtime ADC
 
 ### Requirement: Private-only Cloud SQL PostgreSQL with Direct VPC Egress
 The OpenTofu configuration SHALL provision a custom VPC, regional subnet, Private Services Access peering, and a Cloud SQL PostgreSQL instance with public IPv4 disabled (`ipv4_enabled = false`), SSL/TLS required, automated backups enabled, and deletion protection configurable, connected to Cloud Run services and jobs via Direct VPC Egress (`PRIVATE_RANGES_ONLY`).

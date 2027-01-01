@@ -15,7 +15,7 @@ context: |
   - Database: Cloud SQL for PostgreSQL on Private IP only (with random name suffix to prevent GCP's 7-day name lock on recreate), accessed from Cloud Run via Direct VPC Egress (`PRIVATE_RANGES_ONLY`).
   - Database migrations and demo seeding execute via serverless Cloud Run Jobs (no bastion host or SSH).
   - Secrets managed in GCP Secret Manager (owned by `infra/base/` so encryption keys persist across demo teardown/recreate); never commit secrets or real personal/bank data.
-  - Authentication: Cloud Run Direct IAP (`iap_enabled = true`) enforcing Google Workspace domain/groups at Google's edge, plus cryptographic verification of `X-Goog-IAP-JWT-Assertion` in Django and internal Django RBAC. Local development uses a strictly local-only (`DEBUG=True`, `AUTH_MODE=dev`) mock Workspace user switcher.
+  - Authentication & RBAC: Cloud Run Direct IAP (`iap_enabled = true`) enforcing Google Workspace groups at Google's edge, cryptographic verification of `X-Goog-IAP-JWT-Assertion` in Django, and Google Workspace Groups as the single source of truth for production roles (`GOOGLE_GROUPS_RBAC_ENABLED`, Cloud Identity Groups API v1 via keyless runtime SA `Groups Reader`, read-only roles in Django Admin, and `BREAK_GLASS_ADMIN_EMAILS` emergency recovery). Local development uses a strictly local-only (`DEBUG=True`, `AUTH_MODE=dev`) mock Workspace user switcher.
   - Domain & payments: European SEPA / IBAN (EUR). IBANs must be encrypted at rest at the application layer (authenticated encryption), displayed masked by default, and unmasked only for authorized roles with immutable audit logging.
   - Demo data: Fake/synthetic realistic data only (Spanish/EU school extra-activities).
 

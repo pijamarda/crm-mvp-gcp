@@ -17,6 +17,7 @@ A properly secured MVP CRM for managing school extra-curricular activities (migr
 ```text
 .
 ├── openspec/          # OpenSpec spec-driven planning & change artifacts
+├── docs/              # Zero-build interactive presentation & operator manual (GitHub Pages)
 ├── infra/
 │   ├── base/          # Always-on OpenTofu foundation (~€0.20/mo idle)
 │   ├── runtime/       # Ephemeral on-demand OpenTofu stack (Cloud SQL + Cloud Run)
@@ -73,6 +74,14 @@ make test
 # Or directly inside app/ venv:
 cd app && pytest
 ```
+
+## Interactive Presentation & GitHub Pages Manual (`docs/`)
+
+Open [docs/index.html](docs/index.html) directly in any browser (or serve via `python3 -m http.server -d docs 8080`) for an interactive walkthrough of the serverless GCP architecture, 4-role RBAC & IBAN reveal lab, FinOps cost calculator, and copyable operator cheat sheets.
+
+To publish on **GitHub Pages**:
+1. In your GitHub repo → **Settings → Pages** → set **Source** to **GitHub Actions** *(free on public repos; GitHub Pro/Team required for private repos)*.
+2. Push to `main` (or trigger `.github/workflows/pages.yml` manually under **Actions**).
 
 ## Deploying to Google Cloud (All-Serverless + FinOps Pipelines)
 
