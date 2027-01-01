@@ -112,29 +112,69 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 2. Interactive Request Flow Trace (Slide 1)
+  // 2. Interactive Request Flow Diagram & Trace (Slide 1)
   // ---------------------------------------------------------------------------
-  const flowSteps = Array.from(document.querySelectorAll(".flow-step"));
+  const FLOW_CAPTIONS = [
+    "Staff open the CRM URL from any browser or phone and sign in with their school Google Workspace account.",
+    "Google's Direct IAP checks membership in your CRM Google Groups at the edge—blocking outsiders before the app even wakes up.",
+    "Cloud Run verifies the signed Google login token and reads the user's current role straight from Google Workspace Groups.",
+    "The app queries Cloud SQL over a private internal VPC link—the database has no public IP and is unreachable from the internet.",
+    "Bank accounts stay masked on screen by default; clicking Reveal IBAN requires Admin or Treasurer and writes a permanent audit log entry."
+  ];
+
+  const flowNodes = Array.from(document.querySelectorAll(".flow-node"));
+  const flowEdges = Array.from(document.querySelectorAll(".flow-edge"));
+  const flowCaptionBadge = document.getElementById("flow-caption-badge");
+  const flowCaptionText = document.getElementById("flow-caption-text");
   const traceBtn = document.getElementById("trace-request-btn");
   let flowTimer = null;
+
+  function highlightFlow(idx) {
+    flowNodes.forEach((el, i) => el.classList.toggle("lit", i <= idx));
+    flowEdges.forEach((el) => {
+      const edgeIdx = Number(el.dataset.edge);
+      el.classList.toggle("lit", edgeIdx <= idx);
+    });
+    if (flowCaptionBadge) flowCaptionBadge.textContent = `Step ${idx + 1} of ${flowNodes.length}`;
+    if (flowCaptionText) flowCaptionText.textContent = FLOW_CAPTIONS[idx] || "";
+  }
+
+  flowNodes.forEach((node) => {
+    const activate = () => {
+      if (flowTimer) {
+        clearInterval(flowTimer);
+        flowTimer = null;
+        traceBtn.textContent = "Trace Request →";
+      }
+      highlightFlow(Number(node.dataset.step));
+    };
+    node.addEventListener("click", activate);
+    node.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        activate();
+      }
+    });
+  });
 
   traceBtn.addEventListener("click", () => {
     if (flowTimer) clearInterval(flowTimer);
     let step = 0;
-    const highlight = (idx) => flowSteps.forEach((el, i) => el.classList.toggle("lit", i <= idx));
-    highlight(0);
+    highlightFlow(0);
     traceBtn.textContent = "Tracing...";
     flowTimer = setInterval(() => {
       step += 1;
-      if (step >= flowSteps.length) {
+      if (step >= flowNodes.length) {
         clearInterval(flowTimer);
         flowTimer = null;
         traceBtn.textContent = "Replay Trace ↻";
         return;
       }
-      highlight(step);
-    }, 550);
+      highlightFlow(step);
+    }, 600);
   });
+
+  highlightFlow(0);
 
   // ---------------------------------------------------------------------------
   // 3. Interactive Architecture Explorer (Slide 2)
