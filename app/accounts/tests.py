@@ -12,8 +12,14 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 from django.urls import reverse
 
+from accounts.google_groups import (
+    GoogleGroupsSyncError,
+    clear_google_groups_cache,
+    resolve_role_from_google_groups,
+)
 from accounts.middleware import verify_iap_jwt_assertion
 from accounts.roles import ROLE_ADMIN, ROLE_COORDINATOR, ROLE_TREASURER, ROLE_VIEWER, get_user_role
+from audit.models import AuditAction, AuditLog
 from config.security import IBANRedactingFilter
 from config.settings import validate_runtime_security_config
 
@@ -229,3 +235,259 @@ def test_security_headers_and_iban_log_redaction(client):
     assert "ES15 9999 0000 0000 0000 1001" not in formatted
     assert "ES8599990000000000001002" not in formatted
     assert "REDACTED" in formatted
+
+
+def test_fail_closed_when_google_groups_rbac_enabled_without_groups():
+    key = Fernet.generate_key().decode()
+    with pytest.raises(ImproperlyConfigured, match="GOOGLE_GROUPS_RBAC_ENABLED=True"):
+        validate_runtime_security_config(
+            debug=False,
+            auth_mode="iap",
+            secret_key="real-prod-secret",
+            encryption_keys_raw=key,
+            iap_audience="/projects/123/locations/eu/services/crm",
+            allowed_workspace_domain="school.org",
+            google_groups_rbac_enabled=True,
+            google_role_groups={"Admin": "", "Treasurer": "", "Coordinator": "", "Viewer": ""},
+        )
+
+
+@override_settings(
+    GOOGLE_GROUPS_RBAC_ENABLED=True,
+    GOOGLE_GROUPS_CACHE_TTL_SECONDS=60,
+    GOOGLE_ROLE_GROUPS={
+        ROLE_ADMIN: "crm-admins@school.org",
+        ROLE_TREASURER: "crm-treasurers@school.org",
+        ROLE_COORDINATOR: "crm-coordinators@school.org",
+        ROLE_VIEWER: "crm-viewers@school.org",
+    },
+)
+def test_cloud_identity_client_resolves_paginated_nested_groups_and_caches():
+    clear_google_groups_cache()
+    call_count = {"get": 0}
+
+    class FakeResponse:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+            self.text = str(payload)
+
+        def json(self):
+            return self._payload
+
+    class FakeSession:
+        def get(self, url, params=None, timeout=5):
+            call_count["get"] += 1
+            params = params or {}
+            if url.endswith("/groups:lookup"):
+                group_id_map = {
+                    "crm-admins@school.org": "groups/g-admin",
+                    "crm-treasurers@school.org": "groups/g-treas",
+                    "crm-coordinators@school.org": "groups/g-coord",
+                    "crm-viewers@school.org": "groups/g-view",
+                    "sub-coordinators@school.org": "groups/g-subcoord",
+                }
+                gid = group_id_map[params["groupKey.id"]]
+                return FakeResponse(200, {"name": gid})
+
+            if url.endswith("/groups/g-admin/memberships"):
+                return FakeResponse(
+                    200,
+                    {"memberships": [{"preferredMemberKey": {"id": "admin@school.org"}, "type": "USER"}]},
+                )
+            if url.endswith("/groups/g-treas/memberships"):
+                if not params.get("pageToken"):
+                    return FakeResponse(
+                        200,
+                        {
+                            "memberships": [{"preferredMemberKey": {"id": "dual@school.org"}, "type": "USER"}],
+                            "nextPageToken": "page-2",
+                        },
+                    )
+                return FakeResponse(
+                    200,
+                    {"memberships": [{"preferredMemberKey": {"id": "teso@school.org"}, "type": "USER"}]},
+                )
+            if url.endswith("/groups/g-coord/memberships"):
+                return FakeResponse(
+                    200,
+                    {
+                        "memberships": [
+                            {"preferredMemberKey": {"id": "dual@school.org"}, "type": "USER"},
+                            {"preferredMemberKey": {"id": "sub-coordinators@school.org"}, "type": "GROUP"},
+                        ]
+                    },
+                )
+            if url.endswith("/groups/g-subcoord/memberships"):
+                return FakeResponse(
+                    200,
+                    {
+                        "memberships": [
+                            {"preferredMemberKey": {"id": "nested@school.org"}, "type": "USER"},
+                            # Cycle back to parent group must be ignored safely
+                            {"preferredMemberKey": {"id": "crm-coordinators@school.org"}, "type": "GROUP"},
+                        ]
+                    },
+                )
+            if url.endswith("/groups/g-view/memberships"):
+                return FakeResponse(
+                    200,
+                    {"memberships": [{"preferredMemberKey": {"id": "viewer@school.org"}, "type": "USER"}]},
+                )
+            return FakeResponse(404, {"error": "not found"})
+
+    with patch("accounts.google_groups._get_authorized_session", return_value=FakeSession()):
+        assert resolve_role_from_google_groups("admin@school.org") == ROLE_ADMIN
+        # Dual member (Treasurer + Coordinator) gets highest privilege: Treasurer
+        assert resolve_role_from_google_groups("dual@school.org") == ROLE_TREASURER
+        # Nested subgroup member resolved without Enterprise transitive API
+        assert resolve_role_from_google_groups("nested@school.org") == ROLE_COORDINATOR
+        assert resolve_role_from_google_groups("viewer@school.org") == ROLE_VIEWER
+        assert resolve_role_from_google_groups("nobody@school.org") is None
+
+        first_pass_calls = call_count["get"]
+        # Subsequent lookups must hit TTL cache (zero extra HTTP calls)
+        assert resolve_role_from_google_groups("nested@school.org") == ROLE_COORDINATOR
+        assert call_count["get"] == first_pass_calls
+
+    clear_google_groups_cache()
+
+
+@override_settings(
+    AUTH_MODE="iap",
+    DEBUG=False,
+    SECURE_SSL_REDIRECT=False,
+    IAP_EXPECTED_AUDIENCE="/projects/123456/locations/europe-southwest1/services/school-crm",
+    ALLOWED_WORKSPACE_DOMAIN="school.org",
+    GOOGLE_GROUPS_RBAC_ENABLED=True,
+    BREAK_GLASS_ADMIN_EMAILS={"breakglass@school.org"},
+    GOOGLE_ROLE_GROUPS={
+        ROLE_ADMIN: "crm-admins@school.org",
+        ROLE_TREASURER: "crm-treasurers@school.org",
+        ROLE_COORDINATOR: "crm-coordinators@school.org",
+        ROLE_VIEWER: "crm-viewers@school.org",
+    },
+)
+def test_google_groups_rbac_sync_promotion_demotion_removal_and_break_glass(client):
+    User = get_user_model()
+    clear_google_groups_cache()
+
+    # 1. Coordinator logs in -> synced automatically, blocked from /admin/
+    with (
+        patch(
+            "accounts.middleware.verify_iap_jwt_assertion",
+            return_value={"iss": "https://cloud.google.com/iap", "email": "maria@school.org"},
+        ),
+        patch("accounts.middleware.resolve_role_from_google_groups", return_value=ROLE_COORDINATOR),
+    ):
+        assert client.get(reverse("crm:family_create"), HTTP_X_GOOG_IAP_JWT_ASSERTION="jwt").status_code == 200
+        assert client.get("/admin/", HTTP_X_GOOG_IAP_JWT_ASSERTION="jwt").status_code == 403
+        maria = User.objects.get(email="maria@school.org")
+        assert get_user_role(maria) == ROLE_COORDINATOR
+        assert maria.is_staff is False
+
+    # 2. Promoted to Admin in Google Groups -> automatically promoted + ROLE_CHANGED audited
+    with (
+        patch(
+            "accounts.middleware.verify_iap_jwt_assertion",
+            return_value={"iss": "https://cloud.google.com/iap", "email": "maria@school.org"},
+        ),
+        patch("accounts.middleware.resolve_role_from_google_groups", return_value=ROLE_ADMIN),
+    ):
+        assert client.get("/admin/", HTTP_X_GOOG_IAP_JWT_ASSERTION="jwt").status_code == 200
+        maria.refresh_from_db()
+        assert get_user_role(maria) == ROLE_ADMIN
+        assert maria.is_staff is True
+        assert maria.is_superuser is True
+        assert AuditLog.objects.filter(
+            action=AuditAction.ROLE_CHANGED,
+            target_id="maria@school.org",
+        ).exists()
+
+    # 3. Removed from all CRM Google Groups -> 403 Forbidden + privileges stripped
+    with (
+        patch(
+            "accounts.middleware.verify_iap_jwt_assertion",
+            return_value={"iss": "https://cloud.google.com/iap", "email": "maria@school.org"},
+        ),
+        patch("accounts.middleware.resolve_role_from_google_groups", return_value=None),
+    ):
+        assert client.get("/", HTTP_X_GOOG_IAP_JWT_ASSERTION="jwt").status_code == 403
+        maria.refresh_from_db()
+        assert get_user_role(maria) == ""
+        assert maria.is_staff is False
+        assert maria.is_superuser is False
+
+    # 4. Cloud Identity API outage -> regular user gets 503 (fail-closed), break-glass admin gets 200 + banner
+    with (
+        patch(
+            "accounts.middleware.verify_iap_jwt_assertion",
+            return_value={"iss": "https://cloud.google.com/iap", "email": "maria@school.org"},
+        ),
+        patch(
+            "accounts.middleware.resolve_role_from_google_groups",
+            side_effect=GoogleGroupsSyncError("Cloud Identity API 500"),
+        ),
+    ):
+        assert client.get("/", HTTP_X_GOOG_IAP_JWT_ASSERTION="jwt").status_code == 503
+
+    with (
+        patch(
+            "accounts.middleware.verify_iap_jwt_assertion",
+            return_value={"iss": "https://cloud.google.com/iap", "email": "breakglass@school.org"},
+        ),
+        patch(
+            "accounts.middleware.resolve_role_from_google_groups",
+            side_effect=GoogleGroupsSyncError("Cloud Identity API 500"),
+        ),
+    ):
+        resp = client.get("/", HTTP_X_GOOG_IAP_JWT_ASSERTION="jwt")
+        assert resp.status_code == 200
+        assert b"BREAK-GLASS ADMIN" in resp.content
+        assert client.get("/admin/", HTTP_X_GOOG_IAP_JWT_ASSERTION="jwt").status_code == 200
+
+
+@override_settings(
+    AUTH_MODE="iap",
+    DEBUG=False,
+    SECURE_SSL_REDIRECT=False,
+    IAP_EXPECTED_AUDIENCE="/projects/123456/locations/europe-southwest1/services/school-crm",
+    ALLOWED_WORKSPACE_DOMAIN="school.org",
+    GOOGLE_GROUPS_RBAC_ENABLED=True,
+    GOOGLE_ROLE_GROUPS={
+        ROLE_ADMIN: "crm-admins@school.org",
+        ROLE_TREASURER: "crm-treasurers@school.org",
+        ROLE_COORDINATOR: "crm-coordinators@school.org",
+        ROLE_VIEWER: "crm-viewers@school.org",
+    },
+)
+def test_django_admin_locks_user_roles_and_groups_when_google_groups_enabled(client):
+    from django.contrib import admin as django_admin
+    from django.contrib.auth.models import Group
+    from django.test import RequestFactory
+
+    User = get_user_model()
+    with (
+        patch(
+            "accounts.middleware.verify_iap_jwt_assertion",
+            return_value={"iss": "https://cloud.google.com/iap", "email": "admin@school.org"},
+        ),
+        patch("accounts.middleware.resolve_role_from_google_groups", return_value=ROLE_ADMIN),
+    ):
+        assert client.get("/admin/", HTTP_X_GOOG_IAP_JWT_ASSERTION="jwt").status_code == 200
+
+    admin_user = User.objects.get(email="admin@school.org")
+    rf = RequestFactory()
+    req = rf.get("/admin/")
+    req.user = admin_user
+
+    group_admin = django_admin.site._registry[Group]
+    assert group_admin.has_add_permission(req) is False
+    assert group_admin.has_change_permission(req) is False
+    assert group_admin.has_delete_permission(req) is False
+
+    user_admin = django_admin.site._registry[User]
+    assert user_admin.has_add_permission(req) is False
+    readonly = user_admin.get_readonly_fields(req, admin_user)
+    for field in ("groups", "user_permissions", "is_staff", "is_superuser"):
+        assert field in readonly

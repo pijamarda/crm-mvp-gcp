@@ -69,7 +69,7 @@ def get_user_role(user) -> str:
     if getattr(user, "is_superuser", False):
         return ROLE_ADMIN
     names = list(user.groups.values_list("name", flat=True))
-    best_role = ROLE_VIEWER
+    best_role = ""
     best_score = 0
     for name in names:
         score = ROLE_PRIORITY.get(name, 0)
@@ -89,6 +89,34 @@ def set_user_role(user, role: str) -> None:
         user.is_staff = is_admin
         user.is_superuser = is_admin
         user.save(update_fields=["is_staff", "is_superuser"])
+
+
+def clear_user_roles(user) -> None:
+    """Strip all CRM role groups and Django Admin flags from a user."""
+    user.groups.clear()
+    if user.is_staff or user.is_superuser:
+        user.is_staff = False
+        user.is_superuser = False
+        user.save(update_fields=["is_staff", "is_superuser"])
+
+
+def sync_workspace_user_role(user, target_role: str) -> tuple[str, bool]:
+    """Ensure ``user`` has exactly ``target_role`` (group + admin flags).
+
+    Returns ``(previous_role, changed)``.
+    """
+    previous_role = get_user_role(user)
+    expected_is_admin = target_role == ROLE_ADMIN
+    current_group_names = set(user.groups.values_list("name", flat=True))
+    needs_update = (
+        previous_role != target_role
+        or current_group_names != {target_role}
+        or user.is_staff != expected_is_admin
+        or user.is_superuser != expected_is_admin
+    )
+    if needs_update:
+        set_user_role(user, target_role)
+    return previous_role, previous_role != target_role
 
 
 def get_or_provision_workspace_user(

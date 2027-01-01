@@ -55,8 +55,10 @@ def validate_runtime_security_config(
     encryption_keys_raw: str,
     iap_audience: str,
     allowed_workspace_domain: str,
+    google_groups_rbac_enabled: bool = False,
+    google_role_groups: dict[str, str] | None = None,
 ) -> MultiFernet:
-    """Fail-closed validation for auth mode, secrets, and field encryption keys."""
+    """Fail-closed validation for auth mode, secrets, Google Groups RBAC, and field encryption keys."""
     if auth_mode not in {"iap", "dev"}:
         raise ImproperlyConfigured(f"Unsupported AUTH_MODE '{auth_mode}'. Expected 'iap' or 'dev'.")
 
@@ -77,6 +79,17 @@ def validate_runtime_security_config(
             raise ImproperlyConfigured("IAP_EXPECTED_AUDIENCE must be set when AUTH_MODE=iap in production.")
         if not allowed_workspace_domain:
             raise ImproperlyConfigured("ALLOWED_WORKSPACE_DOMAIN must be set when AUTH_MODE=iap in production.")
+        if google_groups_rbac_enabled:
+            configured_groups = {
+                role: (email or "").strip().lower()
+                for role, email in (google_role_groups or {}).items()
+                if (email or "").strip()
+            }
+            if not configured_groups:
+                raise ImproperlyConfigured(
+                    "GOOGLE_GROUPS_RBAC_ENABLED=True requires at least one GOOGLE_GROUP_* "
+                    "(Admin/Treasurer/Coordinator/Viewer) email to be configured."
+                )
 
     raw_keys = [k.strip() for k in encryption_keys_raw.split(",") if k.strip()]
     if not raw_keys:
@@ -105,6 +118,23 @@ IAP_CERTS_URL = os.environ.get(
 ).strip()
 IAP_ISSUER = "https://cloud.google.com/iap"
 INITIAL_ADMIN_EMAILS = {e.lower() for e in _env_list("INITIAL_ADMIN_EMAILS", ["admin@colegio-demo.es"])}
+BREAK_GLASS_ADMIN_EMAILS = {
+    e.lower()
+    for e in _env_list("BREAK_GLASS_ADMIN_EMAILS", sorted(INITIAL_ADMIN_EMAILS))
+}
+
+GOOGLE_ROLE_GROUPS = {
+    "Admin": os.environ.get("GOOGLE_GROUP_ADMIN", "").strip().lower(),
+    "Treasurer": os.environ.get("GOOGLE_GROUP_TREASURER", "").strip().lower(),
+    "Coordinator": os.environ.get("GOOGLE_GROUP_COORDINATOR", "").strip().lower(),
+    "Viewer": os.environ.get("GOOGLE_GROUP_VIEWER", "").strip().lower(),
+}
+_ANY_GOOGLE_GROUP_CONFIGURED = any(GOOGLE_ROLE_GROUPS.values())
+GOOGLE_GROUPS_RBAC_ENABLED = _env_bool(
+    "GOOGLE_GROUPS_RBAC_ENABLED",
+    default=_ANY_GOOGLE_GROUP_CONFIGURED,
+)
+GOOGLE_GROUPS_CACHE_TTL_SECONDS = int(os.environ.get("GOOGLE_GROUPS_CACHE_TTL_SECONDS", "60"))
 
 _RAW_ENCRYPTION_KEYS = os.environ.get("FIELD_ENCRYPTION_KEYS") or os.environ.get("FIELD_ENCRYPTION_KEY", "")
 FIELD_ENCRYPTION_MULTI_FERNET = validate_runtime_security_config(
@@ -114,6 +144,8 @@ FIELD_ENCRYPTION_MULTI_FERNET = validate_runtime_security_config(
     encryption_keys_raw=_RAW_ENCRYPTION_KEYS,
     iap_audience=IAP_EXPECTED_AUDIENCE,
     allowed_workspace_domain=ALLOWED_WORKSPACE_DOMAIN,
+    google_groups_rbac_enabled=GOOGLE_GROUPS_RBAC_ENABLED,
+    google_role_groups=GOOGLE_ROLE_GROUPS,
 )
 
 ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", ["localhost", "127.0.0.1"] if DEBUG else [".run.app", "127.0.0.1", "localhost"])

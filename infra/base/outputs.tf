@@ -56,6 +56,22 @@ output "initial_admin_emails" {
   value = var.initial_admin_emails
 }
 
+output "break_glass_admin_emails" {
+  value = length(var.break_glass_admin_emails) > 0 ? var.break_glass_admin_emails : var.initial_admin_emails
+}
+
+output "google_groups_rbac_enabled" {
+  value = var.google_groups_rbac_enabled
+}
+
+output "google_role_groups" {
+  value = var.google_role_groups
+}
+
+output "google_groups_cache_ttl_seconds" {
+  value = var.google_groups_cache_ttl_seconds
+}
+
 output "iap_authorized_members" {
   value = var.iap_authorized_members
 }

@@ -1,17 +1,24 @@
 locals {
   shared_plain_env = {
-    DEBUG                    = "False"
-    AUTH_MODE                = "iap"
-    ALLOWED_HOSTS            = ".run.app,127.0.0.1,localhost"
-    CSRF_TRUSTED_ORIGINS     = "https://*.run.app"
-    ALLOWED_WORKSPACE_DOMAIN = local.allowed_workspace_domain
-    INITIAL_ADMIN_EMAILS     = join(",", local.initial_admin_emails)
-    IAP_EXPECTED_AUDIENCE    = local.iap_expected_audience
-    DB_HOST                  = google_sql_database_instance.postgres.private_ip_address
-    DB_PORT                  = "5432"
-    DB_NAME                  = google_sql_database.crm.name
-    DB_USER                  = google_sql_user.crm.name
-    DB_SSLMODE               = "require"
+    DEBUG                           = "False"
+    AUTH_MODE                       = "iap"
+    ALLOWED_HOSTS                   = ".run.app,127.0.0.1,localhost"
+    CSRF_TRUSTED_ORIGINS            = "https://*.run.app"
+    ALLOWED_WORKSPACE_DOMAIN        = local.allowed_workspace_domain
+    INITIAL_ADMIN_EMAILS            = join(",", local.initial_admin_emails)
+    BREAK_GLASS_ADMIN_EMAILS        = join(",", local.break_glass_admin_emails)
+    GOOGLE_GROUPS_RBAC_ENABLED      = local.google_groups_rbac_enabled ? "True" : "False"
+    GOOGLE_GROUP_ADMIN              = local.google_role_groups.admin
+    GOOGLE_GROUP_TREASURER          = local.google_role_groups.treasurer
+    GOOGLE_GROUP_COORDINATOR        = local.google_role_groups.coordinator
+    GOOGLE_GROUP_VIEWER             = local.google_role_groups.viewer
+    GOOGLE_GROUPS_CACHE_TTL_SECONDS = tostring(local.google_groups_cache_ttl_seconds)
+    IAP_EXPECTED_AUDIENCE           = local.iap_expected_audience
+    DB_HOST                         = google_sql_database_instance.postgres.private_ip_address
+    DB_PORT                         = "5432"
+    DB_NAME                         = google_sql_database.crm.name
+    DB_USER                         = google_sql_user.crm.name
+    DB_SSLMODE                      = "require"
   }
 
   shared_secret_env = {

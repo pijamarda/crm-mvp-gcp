@@ -5,8 +5,27 @@ region                   = "europe-southwest1"
 service_name             = "school-crm"
 state_bucket_name        = "your-gcp-project-id-tofu-state"
 allowed_workspace_domain = "school.org"
-initial_admin_emails     = ["admin@school.org"]
-iap_authorized_members   = ["group:crm-staff@school.org"]
+
+# Emergency break-glass admin(s): retain Admin access even if Google Groups API is unavailable
+break_glass_admin_emails = ["admin@school.org"]
+
+# Google Groups as single source of truth for CRM roles (no role edits in Django Admin)
+google_groups_rbac_enabled = true
+google_role_groups = {
+  admin       = "crm-admins@school.org"
+  treasurer   = "crm-treasurers@school.org"
+  coordinator = "crm-coordinators@school.org"
+  viewer      = "crm-viewers@school.org"
+}
+
+# IAP perimeter: the 4 role groups + break-glass admin so emergency access can still cross IAP
+iap_authorized_members = [
+  "group:crm-admins@school.org",
+  "group:crm-treasurers@school.org",
+  "group:crm-coordinators@school.org",
+  "group:crm-viewers@school.org",
+  "user:admin@school.org",
+]
 
 # Set to true AFTER linking your GitHub repository in GCP Console -> Cloud Build -> Repositories (2nd gen)
 enable_github_triggers     = false

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.conf import settings
 
+from accounts.google_groups import is_google_groups_rbac_enabled
 from accounts.roles import (
     DEMO_PERSONAS,
     ROLE_ADMIN,
@@ -28,4 +29,6 @@ def auth_context(request) -> dict:
         "can_view_audit": role in (ROLE_ADMIN, ROLE_TREASURER),
         "dev_auth_enabled": dev_auth_enabled,
         "demo_personas": DEMO_PERSONAS if dev_auth_enabled else [],
+        "google_groups_rbac_enabled": is_google_groups_rbac_enabled(),
+        "used_break_glass": bool(getattr(request, "used_break_glass", False)),
     }

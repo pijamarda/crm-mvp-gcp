@@ -56,6 +56,26 @@ tofu apply
 
 This provisions APIs, VPC + Direct VPC Egress subnet + Private Services Access, Artifact Registry, persistent Secret Manager secrets (`DJANGO_SECRET_KEY`, `DB_PASSWORD`, `FIELD_ENCRYPTION_KEY`), and least-privilege Service Accounts (`school-crm-runtime` and `school-crm-deployer`).
 
+### One-Time Google Workspace Groups RBAC Setup (Level 2)
+
+All CRM access and role assignment is managed exclusively through Google Workspace Groups (roles/groups are read-only in Django Admin, with `break_glass_admin_emails` retained for emergency recovery):
+
+1. In **Google Admin Console (`admin.google.com`) → Directory → Groups**, create the 4 role groups matching `google_role_groups` in `infra/base/terraform.tfvars`:
+   - `crm-admins@<your-domain>` → **Admin** (full CRM + Django Admin)
+   - `crm-treasurers@<your-domain>` → **Treasurer** (billing + SEPA IBAN reveal + audit log)
+   - `crm-coordinators@<your-domain>` → **Coordinator** (families, students, activities, enrollments)
+   - `crm-viewers@<your-domain>` → **Viewer** (read-only)
+2. In **Google Admin Console → Account → Admin roles → Groups Reader → Admins → Assign service accounts**, add:
+   ```text
+   school-crm-runtime@<YOUR_PROJECT_ID>.iam.gserviceaccount.com
+   ```
+   *(Keyless ADC — no JSON service account key or Domain-Wide Delegation required; works on Cloud Identity Free and all Google Workspace editions.)*
+
+Ensure the GCP IAP Service Agent exists in your project before the first `demo-up` run:
+```bash
+gcloud beta services identity create --service=iap.googleapis.com --project="${PROJECT_ID}"
+```
+
 ## Step 3: Connect GitHub to Google Cloud Build (2nd Gen)
 
 1. Open **GCP Console → Cloud Build → Repositories (2nd gen)** → **Link Repository** and connect your private GitHub repo (one-time GitHub App authorization).
@@ -69,11 +89,18 @@ This creates 5 triggers directly inside **GCP Console → Cloud Build → Trigge
 - `school-crm-sql-pause` (manual 1-click)
 - `school-crm-sql-resume` (manual 1-click)
 
-*(You can also run any pipeline directly from your terminal without linking GitHub using `gcloud builds submit` below.)*
+*(You can trigger these from any desktop or phone browser by bookmarking `https://console.cloud.google.com/cloud-build/triggers;region=${REGION}?project=${PROJECT_ID}`, or from the **GCP mobile app → Cloud Shell** via `gcloud builds triggers run school-crm-demo-down --region=${REGION} --branch=main`.)*
 
 ---
 
 ## Step 4: On-Demand Demo FinOps Lifecycle
+
+When running `gcloud builds submit` manually from your terminal instead of clicking a Console trigger, pass `--service-account` and `--gcs-source-staging-dir` so our least-privilege deployer SA reads from the state bucket without needing default Cloud Build bucket access:
+
+```bash
+export DEPLOYER_SA="projects/${PROJECT_ID}/serviceAccounts/school-crm-deployer@${PROJECT_ID}.iam.gserviceaccount.com"
+export STAGING_DIR="gs://${STATE_BUCKET}/cloudbuild-source"
+```
 
 ### A. Build & Push Container Image (`build-app`)
 Click **Run** on `school-crm-build-app` in Cloud Build Console, or run:
@@ -81,8 +108,10 @@ Click **Run** on `school-crm-build-app` in Cloud Build Console, or run:
 gcloud builds submit \
   --project="${PROJECT_ID}" \
   --region="${REGION}" \
+  --service-account="${DEPLOYER_SA}" \
+  --gcs-source-staging-dir="${STAGING_DIR}" \
   --config=pipelines/cloudbuild-build.yaml \
-  --substitutions="_REGION=${REGION}"
+  --substitutions="_REGION=${REGION}" .
 ```
 
 ### B. Spin Up Demo + Migrate + Seed Fake Data (`demo-up`, ~6–8 min)
@@ -91,14 +120,16 @@ Click **Run** on `school-crm-demo-up`, or run:
 gcloud builds submit \
   --project="${PROJECT_ID}" \
   --region="${REGION}" \
+  --service-account="${DEPLOYER_SA}" \
+  --gcs-source-staging-dir="${STAGING_DIR}" \
   --config=pipelines/cloudbuild-demo-up.yaml \
-  --substitutions="_REGION=${REGION},_TF_STATE_BUCKET=${STATE_BUCKET}"
+  --substitutions="_REGION=${REGION},_TF_STATE_BUCKET=${STATE_BUCKET}" .
 ```
 Because `infra/runtime/database.tf` appends a `random_id` suffix to the Cloud SQL instance name, you can run `demo-down` → `demo-up` repeatedly without ever hitting GCP's 7-day Cloud SQL instance name reservation lock.
 
 ### C. Pause / Resume Cloud SQL Between Close Demos (~€1.70/mo, keeps edits)
-- Pause: Click **Run** on `school-crm-sql-pause` (or `gcloud builds submit --config=pipelines/cloudbuild-sql-pause.yaml`)
-- Resume (~1–2 min): Click **Run** on `school-crm-sql-resume` (or `gcloud builds submit --config=pipelines/cloudbuild-sql-resume.yaml`)
+- Pause: Click **Run** on `school-crm-sql-pause` (or run with `--config=pipelines/cloudbuild-sql-pause.yaml`)
+- Resume (~1–2 min): Click **Run** on `school-crm-sql-resume` (or run with `--config=pipelines/cloudbuild-sql-resume.yaml`)
 
 ### D. Tear Down Demo Stack After Presenting (`demo-down`, ~€0.20/mo idle)
 Click **Run** on `school-crm-demo-down`, or run:
@@ -106,8 +137,10 @@ Click **Run** on `school-crm-demo-down`, or run:
 gcloud builds submit \
   --project="${PROJECT_ID}" \
   --region="${REGION}" \
+  --service-account="${DEPLOYER_SA}" \
+  --gcs-source-staging-dir="${STAGING_DIR}" \
   --config=pipelines/cloudbuild-demo-down.yaml \
-  --substitutions="_REGION=${REGION},_TF_STATE_BUCKET=${STATE_BUCKET}"
+  --substitutions="_REGION=${REGION},_TF_STATE_BUCKET=${STATE_BUCKET}" .
 ```
 Only `infra/runtime/` (Cloud SQL + Cloud Run) is destroyed. Your VPC, Artifact Registry image, and Secret Manager keys in `infra/base/` stay ready for the next `demo-up`.
 
